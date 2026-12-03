@@ -15,7 +15,7 @@ import pytest
 
 from trading_corp.prediction_markets import attestation_monitor as am
 
-NOW = 1_765_000_000  # a fixed 2026 epoch; all tests pass now_ts explicitly (no wall-clock dependence)
+NOW = 1_796_000_000  # a fixed epoch ~2026-11-30 (AFTER the 2026-10-28 latch ts used below); tests pass now_ts explicitly
 H = 3600
 
 
@@ -360,7 +360,8 @@ def test_module_top_level_imports_are_engine_free():
         if isinstance(node, ast.Import):
             top_imports += [n.name for n in node.names]
         elif isinstance(node, ast.ImportFrom):
-            top_imports.append((node.module or "") + " (from, level=%d)" % node.level)
+            top_imports.append("%s (from, level=%d)" % (node.module or "", node.level))
+            top_imports += [n.name for n in node.names]   # capture 'from . import arm' -> the name 'arm'
     joined = " ".join(top_imports).lower()
     for bad in forbidden_substr:
         assert bad not in joined, "top-level import pulls forbidden '%s': %s" % (bad, top_imports)
