@@ -1736,3 +1736,38 @@ F. OPEN ITEMS for the next session:
       attaches have no attachment events.
    7. Standing rules: run a read-only cross-division reconcile before ANY engine restart; Kalshi bulk
       public reads go from Jack's local IP, never the box.
+
+
+2026-12-03 -- JACK RE-ARMED (attestation lapse 11-25) + ATTESTATION MONITOR BUILT + CRON-LOG ROTATION
+-----------------------------------------------------------------------------------------------------
+
+WHY JACK WENT QUIET: jack placed no new entries 2026-11-25 -> 12-03. His Kalshi location attestation lapsed
+~2026-11-25 03:13Z (an nba exit filled 03:06:37Z, then the 03:13:13Z entry got 403 "location attestation ...
+missing or expired"); that 403 auto-latched auth_failure across ALL 26 of his sub-divisions (manual_exit_required).
+Nothing surfaced the 8-day silence -- api_key_region_expiration_ts had zero code refs and no monitor. karen kept
+trading throughout (global was armed); marc/trey were already latched (10-28 / 10-22). Full diagnosis: repo
+reports/prediction_markets/00_JACK_NOTRADING_DIAG_2026-12-03.md.
+
+RE-ARM (done, verified): jack confirmed FLAT first (journal net-open = 0). Jack renewed jack's attestation in the
+Kalshi UI; agent then cleared the 26 latches + re-armed via pm_cli live-arm --clear-latch (sanctioned writer).
+Before->after diff = exactly the 26 jack rows (latched->armed), nothing else moved. No restart (arm re-read live).
+30-min watch: jack stayed armed, ZERO 403s, 6 entries placed, all FILLED, all leg-audit CLEAN; chase gate (C)
+correctly throttled the overpriced rest; karen unaffected.
+
+STANDING RULE (Jack): renew the Kalshi location attestation BEFORE clearing an auth_failure latch / re-arming --
+otherwise the first POST 403s and re-latches the account. (Attestation renewal = Kalshi-UI only; no Key Vault, no
+restart. A KEY ROTATION is the separate case that needs the KV secret + a restart.)
+
+MARC & TREY: left OFFLINE by Board choice (2026-12-03); still 22 auth_failure-latched each. Recovery when Jack
+wants it: renew their attestation in the Kalshi UI (their keypairs still sign -> UI-only, no KV, no restart) ->
+Board picks categories -> clear-latch + re-arm.
+
+BUILT, NOT DEPLOYED (deploy reserved for Jack's window -- engine + pm_web restart, cross-division reconcile first):
+attestation-expiry monitor + silent-account alarm + a pm_web health banner (per-account expiry / latch / hours-
+since-order, R/A/G). Hourly per-account read of api_key_region_expiration_ts via the engine's own client (no Key
+Vault, no key material); stored in agent_state (attest:{account}); pm_web reads it credential-free. Tests added.
+Branch pm-jack-notrading-diag-2026-12-03 @ 6957b2d1 (off prod-live b1ade21c; unpushed). Vault: handoff +
+PM Decisions note filed 2026-12-03.
+
+CRON-LOG ROTATION: pm_poll.log had reached 2.8 GB (unrotated append since 08-27). Staged an azureuser-level
+logrotate (no root; copytruncate, compress, weekly or 200M, keep 8) + daily cron, df-guarded.
