@@ -14045,3 +14045,53 @@ pykalshi+cryptography+robin_stocks OK; 0 tracebacks; healthz 8000+8081=200. **RH
 open item + rollback command in the resume handoff). Rollback: `secrev_batch2c_rollback.sh <backup>` (backup
 `secrev_batch2c2_backup_20261126T174440Z`; reverts cryptography/msal only, keeps 2c-1) + snapshot `tc-prod-os-20261124c`.
 prod-live advanced `825f43d2 → <this commit>`.
+
+## 2026-12-03 21:07–21:09 UTC — PM attestation-expiry monitor + silent-account alarm + Telegram + pm_web banner
+
+**Commits:** branch `pm-jack-notrading-diag-2026-12-03` @ `4b50fcf1` (off prod-live `b1ade21c`). Graft = 4 runtime
+files + 1 test; **engine restart 21:08:20Z (PID 33075→88510), pm_web restart 21:09:33Z (PID 33118→88731).**
+**Triggered by:** Jack's autonomous-deploy approval (post-close window ≥16:05 ET), after the 2026-12-03 jack
+attestation diagnosis + re-arm.
+**Backup:** `/home/azureuser/pm_attest_graft_backup_20261203T210712Z` (main.py, web/app.py, pm_shell.html).
+
+**Files deployed (5):**
+- `trading_corp/prediction_markets/attestation_monitor.py` — NEW. Hourly per-account `GET /trade-api/v2/api_keys`
+  via each account's existing authenticated client (engine-side; **no Key Vault**, **no key material** stored/logged),
+  reads the top-level `api_key_region_expiration_ts`; classify valid/warning(<48h)/error(<12h)/expired/never/unknown;
+  persists to `agent_state` (actor `pm_live`, key `attest:{account}`) — **no migration**; pm_web reads it mode=ro.
+- `trading_corp/main.py` — M3 block: launches `scheduled_attestation_loop` (reuses the shard-snapshot credentialed
+  brokers; own try/except; fail-soft) + wires `set_notifier(channel.push)`.
+- `trading_corp/prediction_markets/web/app.py` — `_pm_health_banner` + both account loaders pass `pm_health`.
+- `trading_corp/prediction_markets/web/templates/pm_shell.html` — per-account health banner (attestation expiry /
+  latch / hours-since-order; R/A/G; self-contained styles).
+- `tests/prediction_markets/test_attestation_monitor.py` — NEW (30 tests).
+
+**Features shipped (observable):**
+- **Attestation-expiry monitor** — closes the blind spot that let jack sit silently latched for 8 days (11-25→12-03).
+  First live read landed for all 4: jack valid→2026-12-10 10:55 ET, karen valid→2026-12-09 10:46 ET, marc EXPIRED
+  (10-28), trey EXPIRED (10-29).
+- **Silent-account alarm** (rules: any latch / armed-but-0-orders-24h / attestation expired-or-unknown>6h); marc/trey
+  (fully latched, old) read `known_offline` → muted (summary only), so a fresh break on jack/karen stands out.
+- **Telegram alerts** — engine-side, reuses the existing Board channel (`TelegramChannel.push`, wired like
+  `exec_alert`), fires on STATE TRANSITIONS only, ≤1 reminder/24h, fail-soft + 10s timeout, **no key/token/chat-id
+  in text**. One-time deploy-confirmation summary sent at boot.
+- **pm_web health banner** on the accounts overview + account page.
+
+**Notable code changes:** attestation stored in `agent_state` (no new table/migration); the module's top-level
+imports are stdlib + sibling `arm` only (engine-isolation preserved — pm_web stays credential-free; AST test +
+import-closure both confirm `engine_pulled=False`).
+
+**Verification (GREEN):** B2 box-scratch full pytest base-vs-head = **0 new failures** (63 pre-existing identical),
+30 new tests pass, import-closure OK. Post-restart: box files == TARGET (CR-sha256); **PM boot-reconcile ×4 all
+`reconciled=True latched=False`**; **arm dump byte-identical to pre-flight** (48 armed / 44 latched — jack 26 /
+karen 22 / marc 22 latched / trey 22 latched preserved); jack/karen heartbeats fresh (20/17 cats evaluated);
+MACE/bitunix cycling clean; monitor first read all 4 accounts; 5 `telegram_notification_success` + monitor WIRED;
+0 attestation tracebacks; pm_web healthz 8081=200; disk 72%. The only "forbidden-token" journal hit was the
+pre-existing `TelegramChannel` `chat_id=` startup log (module `comms.telegram_bot`, not the monitor; 0 from
+attestation_monitor).
+
+**Rollback:** `powershell -ep bypass -f .\pm_b3_rollback_2026_12_03.ps1` (restores from
+`pm_attest_graft_backup_20261203T210712Z` + removes the new file) then an engine+pm_web restart. Additive +
+fail-soft; blast radius = the banner + the hourly task only.
+
+**prod-live NOT yet advanced** — FF/push/tag reserved for Jack (box carries the code; FF command in the session report).
