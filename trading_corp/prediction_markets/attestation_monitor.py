@@ -148,12 +148,16 @@ async def snapshot_once(account_id: str, client, *, now_ts: int | None = None, l
 
 
 async def scheduled_attestation_loop(brokers_by_account: dict, *, interval_sec: int = DEFAULT_INTERVAL_SEC,
-                                     legacy_db_path: str | None = None, log=None) -> None:
-    """Hourly: read every account's attestation expiry via its own client and persist it. Per-account fail-soft
-    (a bad account is logged + persisted UNKNOWN; the loop never dies on one account). Mirrors
+                                     legacy_db_path: str | None = None, pm_db_path: str | None = None,
+                                     log=None) -> None:
+    """Hourly: read every account's attestation expiry via its own client, persist it, then evaluate the
+    silent-account conditions and fire Telegram on STATE TRANSITIONS (the first cycle sends the one-time
+    deploy-confirmation summary). Per-account fail-soft (a bad account is logged + persisted UNKNOWN; the loop
+    never dies on one account, and a Telegram failure never blocks it). Mirrors
     shard_snapshot_task.scheduled_shard_snapshot_loop. `brokers_by_account` is {account_id -> KalshiLiveBroker};
     the client is broker._client() (same object the shard snapshot + order POSTs use)."""
     import asyncio
+    first = True
     while True:
         for account_id, broker in list(brokers_by_account.items()):
             try:
@@ -162,7 +166,34 @@ async def scheduled_attestation_loop(brokers_by_account: dict, *, interval_sec: 
                 if log is not None:
                     log.warning("pm_attestation: cycle for %s failed (skip; display AGE will show it): %s",
                                 account_id, repr(e)[:160])
+        # ── evaluate conditions + alert (fail-soft; never blocks the next read) ──
+        try:
+            now = int(_now())
+            ids = list(brokers_by_account.keys())
+            attest = read_attestation_display(ids, now_ts=now, legacy_db_path=legacy_db_path)
+            armsum, global_armed = read_arm_summary(ids, now_ts=now, legacy_db_path=legacy_db_path)
+            states = {}
+            for aid in ids:
+                s = armsum.get(aid, {})
+                conds, muted = account_conditions(
+                    attest.get(aid), global_armed=global_armed, armed_count=int(s.get("armed", 0)),
+                    latched_count=int(s.get("latched", 0)), total_subs=int(s.get("total", 0)),
+                    latch_triggers=s.get("triggers"), latch_age_sec=s.get("latch_age_sec"),
+                    any_signals=_engine_any_signals(pm_db_path, aid),
+                    last_entry_ts=_engine_last_entry_ts(pm_db_path, aid), now_ts=now)
+                states[aid] = {"conds": conds, "muted": muted, "attest": attest.get(aid),
+                               "latch_triggers": s.get("triggers")}
+            await evaluate_and_alert(states, now_ts=now, log=log, announce=first)
+        except Exception as e:  # noqa: BLE001 -- alerting must never break the monitor
+            if log is not None:
+                log.warning("pm_attestation: alert-eval failed (non-fatal): %s", repr(e)[:160])
+        first = False
         await asyncio.sleep(interval_sec)
+
+
+def _now() -> float:
+    import time as _t
+    return _t.time()
 
 
 # ── pm_web READ side (mode=ro; credential-free; stdlib + arm only) ───────────────────────────────────────────
@@ -339,6 +370,184 @@ def silent_account_alarm(account_id: str, *, global_armed: bool, armed_count: in
     if known:
         return AccountHealth(account_id, "known_offline", tuple(reasons), "amber")
     return AccountHealth(account_id, "alarm", tuple(reasons), "red")
+
+
+# ══════════════════════════ TELEGRAM ALERTS (engine-side only; fires on STATE CHANGES) ══════════════════════
+# Reuses the engine's existing Board channel (comms/telegram_bot.py TelegramChannel.push) wired at boot the SAME
+# way exec_alert does (exec_alert.set_exec_alert_sender(channel.push), main.py). pm_web NEVER sends -- it only
+# reads the agent_state snapshot + renders the banner. No new bot/token/chat. No key/token/chat-id in any text.
+#
+# TRANSITION-ONLY: an alert fires when a condition ENTERS, a recovery when it CLEARS, and at most ONE reminder per
+# condition per 24h while it persists. Accounts that read 'known_offline' (fully latched, old -- marc/trey) are
+# MUTED (no per-condition alerts) and appear only in the once-per-24h summary, so a NEW break on jack/karen is loud.
+# Fail-soft: a send is bounded by TG_SEND_TIMEOUT_SEC and any failure logs a rate-limited WARNING; it can NEVER
+# block or slow the monitor loop (and the monitor is itself off the trading path).
+
+_NOTIFIER = None                       # async callable (text:str) -> bool  (== TelegramChannel.push), or None
+TG_SEND_TIMEOUT_SEC = 10.0
+REMINDER_SEC = 24 * 3600               # at most one repeat per condition per 24h while it persists
+SUMMARY_SEC = 24 * 3600                # the daily summary cadence (also the startup deploy-confirmation)
+
+_PREV_CONDS: dict = {}                 # account_id -> set(condition_key)  (previous cycle, for transitions)
+_COND_LAST_ALERT: dict = {}            # (account_id, condition_key) -> last-alert epoch (reminder throttle)
+_LAST_SUMMARY_TS = [None]             # mutable 1-slot: last daily-summary epoch
+_TG_FAIL_LOG = [None]                 # mutable 1-slot: last send-failure WARNING epoch (rate-limit)
+
+
+def set_notifier(fn) -> None:
+    """Wire the reused Board bot's send helper (TelegramChannel.push), once at boot AFTER channel.start(). Signature
+    async (text) -> bool. None disables Telegram (the monitor still logs + persists -- alerts are additive)."""
+    global _NOTIFIER
+    _NOTIFIER = fn
+
+
+def _et_str(ts) -> str:
+    """Unix-sec -> 'YYYY-MM-DD HH:MM ET' (America/New_York, DST-correct). Falls back to UTC if zoneinfo is absent."""
+    if ts is None:
+        return "unknown"
+    import datetime as _dt
+    try:
+        from zoneinfo import ZoneInfo
+        return _dt.datetime.fromtimestamp(int(ts), ZoneInfo("America/New_York")).strftime("%Y-%m-%d %H:%M ET")
+    except Exception:  # noqa: BLE001 -- never let a tz lookup break an alert
+        return _dt.datetime.utcfromtimestamp(int(ts)).strftime("%Y-%m-%d %H:%M UTC")
+
+
+async def _send(text: str, *, log=None) -> bool:
+    """Fire-and-forget Board push, bounded + fail-soft. No-op (returns False) if no notifier is wired. NEVER raises,
+    NEVER blocks the loop beyond TG_SEND_TIMEOUT_SEC. A failure logs a rate-limited WARNING (never the text's secrets
+    -- there are none by construction)."""
+    import asyncio
+    if _NOTIFIER is None:
+        return False
+    try:
+        return bool(await asyncio.wait_for(_NOTIFIER(text), timeout=TG_SEND_TIMEOUT_SEC))
+    except Exception as e:  # noqa: BLE001 -- Telegram must never break the monitor
+        import time as _t
+        now = int(_t.time())
+        if log is not None and (_TG_FAIL_LOG[0] is None or now - _TG_FAIL_LOG[0] > 300):
+            _TG_FAIL_LOG[0] = now
+            log.warning("pm_attestation: Telegram send failed (non-fatal, alerts degraded): %s", repr(e)[:160])
+        return False
+
+
+def account_conditions(attest: "AttestDisplay | None", *, global_armed: bool, armed_count: int, latched_count: int,
+                       total_subs: int, latch_triggers: str | None, latch_age_sec: int | None,
+                       any_signals: bool, last_entry_ts, now_ts: int):
+    """Canonical ACTIVE-condition keys for one account + whether it is MUTED (known_offline). Keys:
+    'latched', 'attest_expired', 'attest_lt12h', 'attest_unknown6h', 'silent_24h'. Pure; the alert layer diffs this
+    set across cycles. Muted = the silent_account_alarm 'known_offline' verdict (fully latched + old latch)."""
+    conds = set()
+    if latched_count > 0:
+        conds.add("latched")
+    if attest is not None:
+        if attest.status in ("expired", "never_attested"):
+            conds.add("attest_expired")
+        elif attest.status == "error":                        # < 12h remaining (not yet expired)
+            conds.add("attest_lt12h")
+        elif attest.status == "unknown" and attest.read_age_sec is not None and attest.read_age_sec > READ_STALE_SEC:
+            conds.add("attest_unknown6h")
+    if global_armed and armed_count > 0 and any_signals and (
+            last_entry_ts is None or (now_ts - int(last_entry_ts)) > 86400):
+        conds.add("silent_24h")
+    health = silent_account_alarm(
+        "x", global_armed=global_armed, armed_count=armed_count, latched_count=latched_count, total_subs=total_subs,
+        latch_triggers=latch_triggers, latch_age_sec=latch_age_sec, any_signals=any_signals,
+        last_entry_ts=last_entry_ts, attest=attest, now_ts=now_ts)
+    return conds, (health.severity == "known_offline")
+
+
+def _cond_text(account_id: str, cond: str, attest, latch_triggers, now_ts: int) -> str:
+    """Human alert line for a condition. Account + condition + expiry (ET) + what to do. No key/token/chat-id."""
+    exp = _et_str(attest.expiry_ts) if (attest and attest.expiry_ts) else "unknown"
+    hrs = ("%.0fh" % attest.hours_remaining) if (attest and attest.hours_remaining is not None) else "?"
+    renew = "Renew the location attestation in the Kalshi UI, then clear the latch + re-arm."
+    m = {
+        "attest_lt12h": "%s: attestation expires in ~%s (at %s). %s" % (account_id, hrs, exp, renew),
+        "attest_expired": "%s: attestation EXPIRED (was %s). %s" % (account_id, exp, renew),
+        "attest_unknown6h": "%s: attestation read UNKNOWN for >6h (monitor can't confirm). Check the engine + Kalshi." % account_id,
+        "latched": "%s: account LATCHED (%s). %s" % (account_id, latch_triggers or "auto", renew),
+        "silent_24h": "%s: armed + signals arriving but 0 orders placed in 24h. Check gates/funding/attestation." % account_id,
+    }
+    return "[PM] ALARM " + m.get(cond, "%s: %s" % (account_id, cond))
+
+
+async def evaluate_and_alert(account_states: dict, *, now_ts: int, log=None, announce: bool = False) -> None:
+    """Diff each account's ACTIVE conditions vs the previous cycle and fire Telegram on transitions (new -> alert,
+    cleared -> recovery, persisting -> one reminder / 24h). MUTED (known_offline) accounts fire NO per-condition
+    alerts -- they ride the once-per-24h summary only. `announce=True` (first cycle after boot) always sends the
+    deploy-confirmation summary. All sends are fail-soft. `account_states` = {account_id -> dict(conds:set,
+    muted:bool, attest:AttestDisplay|None, latch_triggers:str|None)}."""
+    # per-condition transitions for the NON-muted accounts
+    for aid, st in account_states.items():
+        cur = st["conds"]
+        prev = _PREV_CONDS.get(aid, set())
+        if st["muted"]:
+            _PREV_CONDS[aid] = cur                            # track, but never fire individually
+            continue
+        for c in (cur - prev):                                # newly entered -> ALERT
+            if await _send(_cond_text(aid, c, st["attest"], st["latch_triggers"], now_ts), log=log):
+                _COND_LAST_ALERT[(aid, c)] = now_ts
+        for c in (prev - cur):                                # cleared -> RECOVERY
+            await _send("[PM] RECOVERED %s: %s cleared." % (aid, c), log=log)
+            _COND_LAST_ALERT.pop((aid, c), None)
+        for c in (cur & prev):                                # persisting -> one reminder / 24h
+            last = _COND_LAST_ALERT.get((aid, c))
+            if last is None or (now_ts - last) > REMINDER_SEC:
+                if await _send("[PM] STILL " + _cond_text(aid, c, st["attest"], st["latch_triggers"], now_ts)[11:], log=log):
+                    _COND_LAST_ALERT[(aid, c)] = now_ts
+        _PREV_CONDS[aid] = cur
+    # once-per-24h summary (and the one-time startup/deploy confirmation)
+    due = announce or _LAST_SUMMARY_TS[0] is None or (now_ts - _LAST_SUMMARY_TS[0]) > SUMMARY_SEC
+    if due:
+        parts = []
+        for aid in sorted(account_states):
+            a = account_states[aid]["attest"]
+            if account_states[aid]["muted"]:
+                parts.append("%s latched(known)" % aid)
+            elif a is not None and a.status == "valid":
+                parts.append("%s valid (exp %s)" % (aid, _et_str(a.expiry_ts)))
+            elif a is not None:
+                parts.append("%s %s" % (aid, a.status))
+            else:
+                parts.append("%s unmonitored" % aid)
+        head = "[PM] attestation monitor live -- " if announce else "[PM] attestation daily summary -- "
+        await _send(head + "; ".join(parts), log=log)
+        _LAST_SUMMARY_TS[0] = now_ts
+
+
+# ── engine-side PM-DB reads for the alarm inputs (mode=ro; no write intent) ──────────────────────────────────
+def _pm_ro_conn(pm_db_path):
+    import os as _os
+    from .db import pm_db_path as _pmp
+    path = pm_db_path or _pmp()
+    return sqlite3.connect("file:%s?mode=ro" % _os.path.abspath(path), uri=True)
+
+
+def _engine_any_signals(pm_db_path, account_id: str) -> bool:
+    try:
+        conn = _pm_ro_conn(pm_db_path)
+        try:
+            r = conn.execute("SELECT 1 FROM pm_driver_heartbeat WHERE account_id=? AND COALESCE(n_signals,0)>0 LIMIT 1",
+                             (account_id,)).fetchone()
+        finally:
+            conn.close()
+        return r is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _engine_last_entry_ts(pm_db_path, account_id: str):
+    try:
+        conn = _pm_ro_conn(pm_db_path)
+        try:
+            r = conn.execute("SELECT MAX(submitted_ts) FROM pm_subdivision_order WHERE dry_run=0 AND account_id=? "
+                             "AND is_exit=0 AND outcome_status='filled'", (account_id,)).fetchone()
+        finally:
+            conn.close()
+        return int(r[0]) if r and r[0] is not None else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 # ── small sync-await shim (only used by the sync read_attestation_ts, which the loop does not call) ──────────

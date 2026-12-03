@@ -1564,9 +1564,14 @@ async def run(argv: list[str] | None = None) -> int:
                 # Own try/except so a monitor-wiring hiccup can neither mislabel nor disturb the shard task above.
                 try:
                     from trading_corp.prediction_markets import attestation_monitor as _attest
+                    # Telegram alerts reuse the already-started Board channel (same as exec_alert); engine-side only.
+                    try:
+                        _attest.set_notifier(channel.push)
+                    except Exception:  # noqa: BLE001 -- no channel -> monitor still logs + persists (alerts additive)
+                        pass
                     attestation_monitor_task_handle = asyncio.create_task(
-                        _attest.scheduled_attestation_loop(_snap_brokers, log=log))
-                    log.info("attestation monitor WIRED (%d account(s): %s; hourly)",
+                        _attest.scheduled_attestation_loop(_snap_brokers, pm_db_path=_snap_db.pm_db_path(), log=log))
+                    log.info("attestation monitor WIRED (%d account(s): %s; hourly + Telegram transitions)",
                              len(_snap_brokers), sorted(_snap_brokers))
                 except Exception as _attest_exc:  # noqa: BLE001 — never break engine boot
                     log.exception("attestation monitor wiring FAILED (engine continues): %s", _attest_exc)

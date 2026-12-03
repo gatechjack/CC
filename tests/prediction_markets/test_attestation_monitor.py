@@ -228,6 +228,121 @@ def test_alarm_rule_c_unknown_read_older_than_6h():
     assert any("UNKNOWN" in r for r in h.reasons)
 
 
+# ── B1 Telegram alerts: transitions, throttle, muting, recovery, send-failure fail-soft, no secrets ──────────
+class _FakeNotifier:
+    def __init__(self, raise_exc=None, hang=False):
+        self.sent = []
+        self._raise = raise_exc
+        self._hang = hang
+
+    async def __call__(self, text):
+        if self._hang:
+            import asyncio as _a
+            await _a.sleep(3600)
+        if self._raise:
+            raise self._raise
+        self.sent.append(text)
+        return True
+
+
+def _reset_alert_state(summary_not_due_at=None):
+    am._PREV_CONDS.clear()
+    am._COND_LAST_ALERT.clear()
+    am._TG_FAIL_LOG[0] = None
+    am._LAST_SUMMARY_TS[0] = summary_not_due_at  # set to 'now' to suppress the summary during transition tests
+    am.set_notifier(None)
+
+
+def _state(conds, muted=False, attest=None, latch_triggers=None):
+    return {"conds": set(conds), "muted": muted, "attest": attest, "latch_triggers": latch_triggers}
+
+
+def _alerts(sent):  # only the per-condition lines (not the summary)
+    return [t for t in sent if t.startswith(("[PM] ALARM", "[PM] RECOVERED", "[PM] STILL"))]
+
+
+def test_alert_fires_on_entry_only_not_every_cycle():
+    _reset_alert_state(summary_not_due_at=NOW)
+    nf = _FakeNotifier(); am.set_notifier(nf)
+    st = {"kalshi_jack": _state({"attest_lt12h"}, attest=_attest("error", "red", 9.0))}
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW, announce=False))
+    assert len(_alerts(nf.sent)) == 1 and nf.sent[0].startswith("[PM] ALARM")
+    # same condition next cycle, within 24h -> NO new alert (transition-only + reminder throttle)
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW + 3600, announce=False))
+    assert len(_alerts(nf.sent)) == 1
+
+
+def test_reminder_after_24h_then_recovery_on_clear():
+    _reset_alert_state(summary_not_due_at=NOW)
+    nf = _FakeNotifier(); am.set_notifier(nf)
+    st = {"kalshi_jack": _state({"attest_expired"}, attest=_attest("expired", "red", None))}
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW, announce=False))                 # ALARM
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW + 25 * H, announce=False))        # STILL (>24h)
+    cleared = {"kalshi_jack": _state(set(), attest=_attest("valid"))}
+    asyncio.run(am.evaluate_and_alert(cleared, now_ts=NOW + 26 * H, announce=False))   # RECOVERED
+    kinds = [t.split()[1] for t in _alerts(nf.sent)]
+    assert kinds == ["ALARM", "STILL", "RECOVERED"]
+
+
+def test_muted_account_fires_no_per_condition_alerts():
+    _reset_alert_state(summary_not_due_at=NOW)
+    nf = _FakeNotifier(); am.set_notifier(nf)
+    st = {"kalshi_marc": _state({"latched", "attest_expired"}, muted=True,
+                                attest=_attest("expired", "red", None), latch_triggers="auth_failure")}
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW, announce=False))
+    assert _alerts(nf.sent) == []  # known_offline -> muted (summary only)
+
+
+def test_startup_announce_sends_one_summary_with_expiries():
+    _reset_alert_state(summary_not_due_at=None)
+    nf = _FakeNotifier(); am.set_notifier(nf)
+    st = {"kalshi_jack": _state(set(), attest=_attest("valid")),
+          "kalshi_marc": _state({"latched"}, muted=True, attest=_attest("expired", "red", None))}
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW, announce=True))
+    summary = [t for t in nf.sent if "monitor live" in t]
+    assert len(summary) == 1
+    assert "kalshi_jack valid" in summary[0] and "kalshi_marc latched(known)" in summary[0]
+
+
+def test_send_failure_is_fail_soft(caplog):
+    _reset_alert_state(summary_not_due_at=NOW)
+    nf = _FakeNotifier(raise_exc=RuntimeError("telegram 500"))
+    am.set_notifier(nf)
+    st = {"kalshi_jack": _state({"attest_expired"}, attest=_attest("expired", "red", None))}
+    # must NOT raise even though every send throws
+    asyncio.run(am.evaluate_and_alert(st, now_ts=NOW, announce=True))
+    assert nf.sent == []  # nothing recorded (all raised), but no exception propagated
+
+
+def test_send_timeout_is_bounded(monkeypatch):
+    _reset_alert_state(summary_not_due_at=NOW)
+    monkeypatch.setattr(am, "TG_SEND_TIMEOUT_SEC", 0.05)
+    am.set_notifier(_FakeNotifier(hang=True))  # would await forever
+    # _send must return False within the timeout, never hang
+    assert asyncio.run(am._send("x")) is False
+
+
+def test_cond_text_has_no_secret_material():
+    txt = am._cond_text("kalshi_jack", "attest_lt12h", _attest("error", "red", 9.0), None, NOW)
+    low = txt.lower()
+    for bad in ("token", "chat_id", "chat id", "api_key_id", "private", "pem", "bot"):
+        assert bad not in low
+    assert "kalshi_jack" in txt and "Kalshi UI" in txt
+
+
+def test_account_conditions_keys_and_mute():
+    # fresh full latch + <12h attest + silent -> loud (not muted); conds reflect each
+    conds, muted = am.account_conditions(
+        _attest("error", "red", 9.0), global_armed=True, armed_count=0, latched_count=26, total_subs=26,
+        latch_triggers="auth_failure", latch_age_sec=600, any_signals=True, last_entry_ts=NOW - 30 * H, now_ts=NOW)
+    assert "latched" in conds and "attest_lt12h" in conds and muted is False
+    # old full latch -> muted
+    _, muted2 = am.account_conditions(
+        _attest("expired", "red", None), global_armed=True, armed_count=0, latched_count=22, total_subs=22,
+        latch_triggers="auth_failure", latch_age_sec=40 * 24 * H, any_signals=False, last_entry_ts=None, now_ts=NOW)
+    assert muted2 is True
+
+
 # ── isolation invariant: the module must stay pm_web-safe (NO engine/broker/fastapi at MODULE TOP LEVEL) ──────
 def test_module_top_level_imports_are_engine_free():
     """pm_web imports this module; it MUST pull no engine/broker/fastapi/persistence at import. The engine writer
