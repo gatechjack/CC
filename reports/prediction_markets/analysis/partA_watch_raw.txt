@@ -1,0 +1,23 @@
+=== PM JACK WATCH (RO) 2026-12-03T17:15:35Z (re-arm was 16:09:21-31Z; window covered ~66 min) ===
+### 1 jack arm state ###
+armed=26 latched=0 trig=(none)
+
+### 2 jack orders since re-arm (16:09:20Z): status + leg-audit verdict ###
+utc|category|is_exit|os|fc|sig_out|leg|slug|leg_audit|audit_state
+2026-12-03 16:09:53|cfb|0|filled|2.0|Georgia|yes|cfb-tx-ga-2026-12-|na|CLEAN
+2026-12-03 16:09:53|cfb|0|filled|2.0|Louisiana Tech|no|cfb-loutch-gas-202|na|CLEAN
+2026-12-03 16:09:53|cfb|0|filled|2.0|Jacksonville State|yes|cfb-jaxst-librty-2|na|CLEAN
+2026-12-03 16:09:53|cfb|0|filled|2.0|Utah|yes|cfb-txtech-utah-20|na|CLEAN
+2026-12-03 16:09:53|nba|0|filled|9.0|Jazz|no|nba-uta-por-2026-1|na|CLEAN
+2026-12-03 16:29:12|lal|0|filled|10.0|No|no|lal-ala-esp-2026-1|ok|CLEAN
+
+### 3 leg-audit tally: CLEAN=6, INVERSION_FIRE=0.  status: filled=6 (entries=6, exits=0) ###
+### 4 jack 403/error rows since re-arm: NONE ###
+### 5 heartbeats placed>0: none current (per-cycle overwrite; the 6 fills were earlier cycles) ###
+### 6 cycle logs: pm_live_driver cycle (INFO) suppressed; gate-C CHASE skips plentiful (jack actively evaluating, overpriced copies skipped): nba KXNBASPREAD-26DEC03CLECHI-CLE4, cfb KXNCAAFGAME-26DEC05WAKEMIA-MIA, nfl KXNFLGAME-26DEC06CARMIN-MIN -- all chase_~2.7-3.4c > 2.0c abs cap ###
+### 7 karen unaffected: 22 armed / 0 latched; last order 2026-12-03 16:54:07Z ###
+=== END WATCH 2026-12-03T17:15:36Z ===
+
+INTERPRETATION: jack recovered cleanly. Re-armed 16:09:21-31Z; stayed armed (no 403 re-latch) -> attestation
+renewal verified working. 6 entries placed, all filled, all leg-audit CLEAN (no wrong side/strike/series).
+Chase gate (C) correctly throttling the rest. karen untouched. No global disarm fired. Part A done.
