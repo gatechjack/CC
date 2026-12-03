@@ -1,0 +1,59 @@
+=== PM JACK DIAG2 (RO) 2026-12-03T15:38:11Z ===
+### A1 jack rows since 2026-11-25 00:00Z: entry(is_exit=0) vs exit(1), status, broker_order_id presence ###
+utc|category|is_exit|outcome_status|has_bid|fill_count|ticker
+2026-11-25 00:00:53|itf|0|filled|1|13.0|KXITFWMATCH-26NOV24HANKOK-KOK
+2026-11-25 00:06:23|cfb|0|filled|1|2.0|KXNCAAFSPREAD-26NOV24MOHWMU-WM
+2026-11-25 00:52:53|cfb|0|filled|1|2.0|KXNCAAFSPREAD-26NOV24KENTEMU-E
+2026-11-25 00:55:05|itf|0|no_fill|0||KXITFWMATCH-26NOV24THOMIC-MIC
+2026-11-25 01:01:55|itf|0|no_fill|0||KXITFWMATCH-26NOV24SEMKOI-KOI
+2026-11-25 01:10:43|itf|1|filled|0|13.0|KXITFWMATCH-26NOV24HANKOK-KOK
+2026-11-25 01:11:57|nba|1|filled|1|9.0|KXNBASPREAD-26NOV24DETORL-DET3
+2026-11-25 01:15:07|cfb|0|filled|1|2.0|KXNCAAFSPREAD-26NOV27MSSTMISS-
+2026-11-25 03:06:37|nba|1|filled|1|10.0|KXNBASPREAD-26NOV24BOSWAS-BOS1
+2026-11-25 03:13:13|nba|0|error|0||KXNBASPREAD-26NOV24DALDEN-DEN8
+2026-11-25 03:29:52|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24KENTEMU-E
+2026-11-25 03:29:52|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24KENTEMU-E
+2026-11-25 03:48:09|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24MOHWMU-WM
+2026-11-25 03:48:09|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24MOHWMU-MO
+2026-11-25 03:48:09|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24MOHWMU-WM
+2026-11-25 03:48:09|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24MOHWMU-WM
+2026-11-25 03:48:09|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV24MOHWMU-WM
+2026-11-25 05:39:42|mls|1|filled|0|7.0|KXMLSGAME-26NOV24SJHOU-SJ
+2026-11-25 05:39:42|mls|1|filled|0|7.0|KXMLSGAME-26NOV24SJHOU-SJ
+2026-11-27 04:40:57|cfb|1|filled|0|2.0|KXNCAAFGAME-26NOV26TCUTTU-TCU
+2026-11-27 20:39:26|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV27MSSTMISS-
+2026-11-28 22:31:22|cfb|1|filled|0|2.0|KXNCAAFSPREAD-26NOV28LIBMOSU-L
+
+### A2 jack daily ENTRY vs EXIT counts, last 25 days (true entry cliff) ###
+d|entries|exits|errs
+2026-11-18|22|11|0
+2026-11-19|18|16|0
+2026-11-20|28|21|0
+2026-11-21|56|57|0
+2026-11-22|57|52|0
+2026-11-23|17|13|0
+2026-11-24|29|24|0
+2026-11-25|7|12|1
+2026-11-27|0|2|0
+2026-11-28|0|1|0
+
+### A3 jack last FILLED entry + last entry attempt of any status ###
+last_filled_entry|2026-11-25 01:15:07
+last_entry_attempt|2026-11-25 03:13:13
+
+### A4 any jack ENTRY (is_exit=0) AFTER the latch 2026-11-25 03:13:41Z? (expect NONE) ###
+(none)
+
+### B1 PRECISE Polymarket v1-retired(410) count last 3 days ###
+   'has been retired' lines: 0
+   HTTP-410 status lines:     0
+### B2 tracebacks (logger before each Traceback) ###
+     18 trading_corp.data.polymarket_data_api_client
+     15 trading_corp.main
+   (exception-summary grep matched nothing -- format differs; none from the PM order/execution path)
+### C PM cron logs ###
+-- pm_poll.log       size 2803115217 bytes (2.8 GB)  last line: }   error-substring lines: 257436
+-- pm_refresh.log    size 327099 bytes                last line: }   error-substring lines: 213
+-- pm_adjudicate.log size 20438 bytes                 last line: }   error-substring lines: 0
+-- pm_rollup.log     size 2139 bytes   last line: {"rolled_pairs": 271}   error-substring lines: 0
+=== END DIAG2 2026-12-03T15:40:23Z ===

@@ -1,0 +1,363 @@
+=== PM JACK NOTRADING DIAG (READ-ONLY) 2026-12-03T15:22:16Z on tc-prod-vm ===
+
+### S0 PATHS + DB FILES (confirm, mtimes) ###
+-rw-r--r-- 1 azureuser azureuser    9822208 Dec  3 14:50 /home/azureuser/trading_corp/data/checkpoints.db
+-rw-r--r-- 1 azureuser azureuser  751738880 Dec  3 15:20 /home/azureuser/trading_corp/data/prediction_markets.db
+-rw-r--r-- 1 azureuser azureuser 5569974272 Dec  3 15:19 /home/azureuser/trading_corp/data/trading_corp.db
+-- PM schema_version --
+25
+
+### S1 SERVICES (engine + pm_web): PID / restarts / boot time ###
+MainPID=33075
+NRestarts=0
+ExecMainStartTimestamp=Thu 2026-11-26 21:34:32 UTC
+ActiveState=active
+SubState=running
+FragmentPath=/etc/systemd/system/trading-corp.service
+ActiveEnterTimestamp=Thu 2026-11-26 21:34:32 UTC
+-- ExecStart (live-divisions args; no secrets) --
+ExecStart={ path=/usr/bin/xvfb-run ; argv[]=/usr/bin/xvfb-run --auto-servernum --server-args=-screen 0 1280x800x24 /home/azureuser/trading_corp/venv/bin/python -X utf8 -m trading_corp --live --brokers bitunix robinhood kalshi --live-divisions bitunix_sfp robinhood_pead bitunix_futures kalshi_copy_trading robinhood_pmcc robinhood_mace ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }
+-- prediction-markets-web --
+MainPID=33118
+NRestarts=0
+ActiveState=active
+ActiveEnterTimestamp=Thu 2026-11-26 21:34:45 UTC
+
+### S2 ARM STATE (legacy trading_corp.db agent_state, agent=pm_live) ###
+-- arm:global --
+key|value_json
+arm:global|{"armed":true,"latched":false,"auto_trigger":null,"manual_exit_required":false,"reason":"operator_arm","source":"cli","by":"jack","ts":"2026-11-18T01:20:20.402360+00:00"}
+
+-- per-account armed/latched tally + distinct triggers --
+acct|armed|latched|total|triggers
+jack|0|26|26|auth_failure
+karen|22|0|22|
+marc|0|22|22|auth_failure
+trey|0|22|22|auth_failure
+
+-- JACK: every arm row parsed (armed/latched/trigger/manual_exit/ts/reason) --
+key|armed|latched|trig|mex|ts|reason
+arm:kalshi_jack:atp|0|1|auth_failure|1|2026-11-25T03:13:41.744807+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:boxing|0|1|auth_failure|1|2026-11-25T03:13:41.746688+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:bra|0|1|auth_failure|1|2026-11-25T03:13:41.748771+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:bun|0|1|auth_failure|1|2026-11-25T03:13:41.750419+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:cfb|0|1|auth_failure|1|2026-11-25T03:13:41.751726+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:cs2|0|1|auth_failure|1|2026-11-25T03:13:41.752911+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:epl|0|1|auth_failure|1|2026-11-25T03:13:41.754084+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:f1|0|1|auth_failure|1|2026-11-25T03:13:41.755260+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:fed|0|1|auth_failure|1|2026-11-25T03:13:41.756548+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:fl1|0|1|auth_failure|1|2026-11-25T03:13:41.757724+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:itf|0|1|auth_failure|1|2026-11-25T03:13:41.758885+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:lal|0|1|auth_failure|1|2026-11-25T03:13:41.760109+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:mex|0|1|auth_failure|1|2026-11-25T03:13:41.761290+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:mlb|0|1|auth_failure|1|2026-11-25T03:13:41.762471+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:mls|0|1|auth_failure|1|2026-11-25T03:13:41.763665+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:nba|0|1|auth_failure|1|2026-11-25T03:13:41.764835+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:nfl|0|1|auth_failure|1|2026-11-25T03:13:41.766933+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:nhl|0|1|auth_failure|1|2026-11-25T03:13:41.768213+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:sea|0|1|auth_failure|1|2026-11-25T03:13:41.769378+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:soccer|0|1|auth_failure|1|2026-11-25T03:13:41.770654+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:tennis|0|1|auth_failure|1|2026-11-25T03:13:41.771895+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:ucl|0|1|auth_failure|1|2026-11-25T03:13:41.773114+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:uel|0|1|auth_failure|1|2026-11-25T03:13:41.774277+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:ufc|0|1|auth_failure|1|2026-11-25T03:13:41.775445+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:wnba|0|1|auth_failure|1|2026-11-25T03:13:41.776659+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+arm:kalshi_jack:wta|0|1|auth_failure|1|2026-11-25T03:13:41.777855+00:00|order-path auth failure (dead keypair; latching 26 account categ.: atp,boxing,bra,bun,cfb,cs2,epl,f1,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,soccer,tennis,u
+
+-- MARC + TREY: distinct (armed,latched,trigger,manual_exit) with counts + a sample ts/reason --
+acct|armed|latched|trig|mex|n|first_ts|sample_reason
+marc|0|1|auth_failure|1|22|2026-10-28T09:01:29.347424+00:00|order-path auth failure (dead keypair; latching 22 account categ.: atp,bra,bun,cfb,cs2,epl,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,ucl,u
+trey|0|1|auth_failure|1|22|2026-10-22T09:31:47.730522+00:00|order-path auth failure (dead keypair; latching 22 account categ.: atp,bra,bun,cfb,cs2,epl,fed,fl1,itf,lal,mex,mlb,mls,nba,nfl,nhl,sea,ucl,u
+
+
+### S3 ORDERS / FILLS per account (prediction_markets.db, dry_run=0 = real) ###
+-- lifetime activity + last submit/fill per account --
+account_id|n|filled|errs|last_submit_utc
+kalshi_jack|4235|3444|11|2026-11-28 22:31:22
+kalshi_karen|3977|3266|11|2026-12-03 14:14:04
+kalshi_marc|1881|1438|10|2026-10-28 09:01:23
+kalshi_trey|1677|1322|9|2026-10-23 03:34:22
+
+-- last FILLED order per account --
+account_id|last_fill_utc
+kalshi_jack|2026-11-28 22:31:22
+kalshi_karen|2026-12-03 13:56:24
+kalshi_marc|2026-10-28 05:41:33
+kalshi_trey|2026-10-23 03:34:22
+
+-- daily order/fill counts per account, last 20 days (the cliff) --
+d|account_id|n|fl|er
+2026-11-18|kalshi_jack|33|32|0
+2026-11-18|kalshi_karen|3|2|1
+2026-11-19|kalshi_jack|34|30|0
+2026-11-19|kalshi_karen|2|2|0
+2026-11-20|kalshi_jack|49|45|0
+2026-11-20|kalshi_karen|46|37|0
+2026-11-21|kalshi_jack|113|103|0
+2026-11-21|kalshi_karen|63|47|0
+2026-11-22|kalshi_jack|109|92|0
+2026-11-22|kalshi_karen|44|34|0
+2026-11-23|kalshi_jack|30|25|0
+2026-11-23|kalshi_karen|24|21|0
+2026-11-24|kalshi_jack|53|50|0
+2026-11-24|kalshi_karen|69|55|0
+2026-11-25|kalshi_jack|19|16|1
+2026-11-25|kalshi_karen|55|46|0
+2026-11-26|kalshi_karen|52|44|0
+2026-11-27|kalshi_jack|2|2|0
+2026-11-27|kalshi_karen|41|35|0
+2026-11-28|kalshi_jack|1|1|0
+2026-11-28|kalshi_karen|57|50|0
+2026-11-29|kalshi_karen|50|43|0
+2026-11-30|kalshi_karen|27|22|0
+2026-12-01|kalshi_karen|28|23|0
+2026-12-02|kalshi_karen|69|63|0
+2026-12-03|kalshi_karen|39|37|0
+
+-- JACK last 15 orders any status (ticker/status/error_detail = durable 403 evidence) --
+utc|category|ticker|outcome_status|error_detail
+2026-11-28 22:31:22|cfb|KXNCAAFSPREAD-26NOV28LIBMOSU-LIB18|filled|
+2026-11-27 20:39:26|cfb|KXNCAAFSPREAD-26NOV27MSSTMISS-MISS22|filled|
+2026-11-27 04:40:57|cfb|KXNCAAFGAME-26NOV26TCUTTU-TCU|filled|
+2026-11-25 05:39:42|mls|KXMLSGAME-26NOV24SJHOU-SJ|filled|
+2026-11-25 05:39:42|mls|KXMLSGAME-26NOV24SJHOU-SJ|filled|
+2026-11-25 03:48:09|cfb|KXNCAAFSPREAD-26NOV24MOHWMU-WMU7|filled|
+2026-11-25 03:48:09|cfb|KXNCAAFSPREAD-26NOV24MOHWMU-MOH8|filled|
+2026-11-25 03:48:09|cfb|KXNCAAFSPREAD-26NOV24MOHWMU-WMU5|filled|
+2026-11-25 03:48:09|cfb|KXNCAAFSPREAD-26NOV24MOHWMU-WMU7|filled|
+2026-11-25 03:48:09|cfb|KXNCAAFSPREAD-26NOV24MOHWMU-WMU8|filled|
+2026-11-25 03:29:52|cfb|KXNCAAFSPREAD-26NOV24KENTEMU-EMU8|filled|
+2026-11-25 03:29:52|cfb|KXNCAAFSPREAD-26NOV24KENTEMU-EMU7|filled|
+2026-11-25 03:13:13|nba|KXNBASPREAD-26NOV24DALDEN-DEN8|error|OrderPlacementError('kalshi V2 POST rejected for KXNBASPREAD-26NOV24DALDEN-DEN8 (yes x10): 403: Your location attestation for API trading is missing or expired. Please verify your location in the Kalshi app or website, a
+2026-11-25 03:06:37|nba|KXNBASPREAD-26NOV24BOSWAS-BOS11|filled|
+2026-11-25 01:15:07|cfb|KXNCAAFSPREAD-26NOV27MSSTMISS-MISS22|filled|
+
+-- ALL accounts: any error/reject rows in the last 30 days (attestation/403 text) --
+utc|account_id|category|outcome_status|error_detail
+2026-11-25 03:13:13|kalshi_jack|nba|error|OrderPlacementError('kalshi V2 POST rejected for KXNBASPREAD-26NOV24DALDEN-DEN8 (yes x10): 403: Your location attestation for API trading is missing or expired. Please verify your 
+2026-11-18 05:33:48|kalshi_karen|itf|error|OrderPlacementError('kalshi V2 POST rejected for KXITFMATCH-26NOV17HEIJAV-JAV (yes x7): 403: Your location attestation for API trading is missing or expired. Please verify your loc
+
+
+### S4 HEARTBEATS (current per-category liveness) ###
+-- task heartbeat (account loop alive) --
+account_id|last_cycle_utc|updated_utc
+kalshi_jack|2026-12-03 15:22:04|2026-12-03 15:22:04
+kalshi_karen|2026-12-03 15:21:50|2026-12-03 15:21:50
+kalshi_marc|2026-12-03 15:22:06|2026-12-03 15:22:06
+kalshi_trey|2026-12-03 15:22:06|2026-12-03 15:22:06
+
+-- JACK per-category heartbeat --
+category|reached|evald|n_signals|placed|errors|ceiling_latched|state|chase_skips
+mls|2026-12-03 15:22:11|2026-12-03 15:22:11|41|0|0|0|evaluated|0
+itf|2026-12-03 15:22:05|2026-12-03 15:22:05|4|0|0|0|evaluated|0
+wta|2026-12-03 15:21:57|2026-12-03 15:21:57|5|0|0|0|evaluated|0
+uel|2026-12-03 15:21:54|2026-12-03 15:21:54|4|0|0|0|evaluated|0
+fl1|2026-12-03 15:21:51|2026-12-03 15:21:51|13|0|0|0|evaluated|0
+f1|2026-12-03 15:21:49|2026-12-03 15:21:49|137|0|0|0|evaluated|0
+boxing|2026-12-03 15:21:46|2026-12-03 15:21:46|3|0|0|0|evaluated|0
+epl|2026-12-03 15:21:43|2026-12-03 15:21:43|4|0|0|0|evaluated|0
+ucl|2026-12-03 15:21:43|2026-12-03 15:21:43|1|0|0|0|evaluated|0
+wnba|2026-12-03 15:21:42|2026-12-03 15:21:42|29|0|0|0|evaluated|0
+mlb|2026-12-03 15:21:39|2026-12-03 15:21:39|11|0|0|0|evaluated|0
+atp|2026-12-03 15:21:38|2026-12-03 15:21:38|6|0|0|0|evaluated|0
+bun|2026-12-03 15:21:35|2026-12-03 15:21:35|159|0|0|0|evaluated|0
+ufc|2026-12-03 15:21:28|2026-12-03 15:21:28|13|0|0|0|evaluated|0
+lal|2026-12-03 15:21:26|2026-12-03 15:21:26|24|0|0|0|evaluated|1
+nfl|2026-12-03 15:21:23|2026-12-03 15:21:23|5|0|0|0|evaluated|1
+mex|2026-12-03 15:21:20|2026-12-03 15:21:20|88|0|0|0|evaluated|0
+cs2|2026-12-03 15:21:18|2026-12-03 15:21:18|0|0|0|0|evaluated|0
+cfb|2026-12-03 15:21:17|2026-12-03 15:21:17|28|0|0|0|evaluated|3
+nba|2026-12-03 15:22:11|2026-12-03 15:21:08|27|0|0|0|evaluated|2
+bra|2026-11-20 21:23:42|2026-11-20 21:23:42|0|0|0|0|evaluated|0
+sea|2026-11-19 21:40:08|2026-11-19 21:40:08|0|0|0|0|evaluated|0
+
+-- KAREN per-category heartbeat (comparison: a trading account) --
+category|evald|n_signals|placed|errors|state|chase_skips
+uel|2026-12-03 15:22:16|4|0|0|evaluated|0
+atp|2026-12-03 15:22:12|6|0|0|evaluated|0
+nfl|2026-12-03 15:22:12|1|0|0|evaluated|0
+epl|2026-12-03 15:22:11|4|0|0|evaluated|0
+wnba|2026-12-03 15:22:11|14|0|0|evaluated|0
+mlb|2026-12-03 15:22:10|11|0|0|evaluated|0
+ucl|2026-12-03 15:22:10|1|0|0|evaluated|0
+bun|2026-12-03 15:22:09|160|0|0|evaluated|0
+lal|2026-12-03 15:22:03|24|0|0|evaluated|0
+mex|2026-12-03 15:22:00|88|0|0|evaluated|0
+ufc|2026-12-03 15:21:58|14|0|0|evaluated|0
+cs2|2026-12-03 15:21:53|3|0|0|evaluated|0
+cfb|2026-12-03 15:21:52|3|0|0|evaluated|0
+mls|2026-12-03 15:21:52|1|0|0|evaluated|0
+nba|2026-12-03 15:21:51|25|0|0|evaluated|1
+itf|2026-12-03 15:21:50|4|0|0|evaluated|0
+wta|2026-12-03 15:21:43|4|0|0|evaluated|0
+bra|2026-11-20 21:23:37|0|0|0|evaluated|0
+
+
+### S5 SHARD BALANCE SNAPSHOTS (engine's own; funding; NO Key Vault) ###
+-- latest snapshot per account (fresh marc/trey = keypair still signs) --
+account_id|ts_utc|total_dollars|has_breakdown|by_shard
+kalshi_jack|2026-12-03 15:21:43|326.3579|1|{"0": 158.9666, "1": 0.0, "2": 0.0, "3": 167.3913}
+kalshi_karen|2026-12-03 15:21:43|338.1802|1|{"0": 233.4968, "1": 0.0, "2": 0.0, "3": 104.6834}
+kalshi_marc|2026-12-03 15:21:44|44.2908|1|{"0": 2.7741, "1": 0.0, "2": 0.0, "3": 41.5167}
+kalshi_trey|2026-12-03 15:21:44|53.5341|1|{"0": 2.0151, "1": 0.0, "2": 0.0, "3": 51.519}
+
+
+### S6 ATTACHMENTS (whale signal sources) ###
+-- active attachment count per account --
+account_id|active_attachments
+kalshi_jack|56
+kalshi_karen|30
+kalshi_marc|27
+kalshi_trey|27
+
+-- JACK active attachments per category --
+category|n
+atp|5
+boxing|1
+bun|2
+cfb|4
+cs2|2
+epl|1
+f1|3
+fl1|1
+itf|1
+lal|2
+mex|3
+mlb|5
+mls|5
+nba|4
+nfl|6
+ucl|2
+uel|1
+ufc|2
+wnba|3
+wta|3
+
+-- attachment events since 2026-11-20 (all accounts) --
+utc|account_id|category|wallet|action|source|actor
+2026-11-20 14:19:54|kalshi_jack|nba|0x081e14554b|attach|promote_to_live|jack
+2026-11-20 14:21:56|kalshi_trey|nfl|0x226bf12207|attach|promote_to_live|jack
+2026-11-20 14:26:05|kalshi_jack|lal|0x9913d9fced|attach|promote_to_live|jack
+2026-11-20 14:26:13|kalshi_karen|lal|0x9913d9fced|attach|promote_to_live|jack
+2026-11-20 14:27:50|kalshi_jack|cfb|0x7b1036b621|attach|promote_to_live|jack
+2026-11-20 14:27:54|kalshi_karen|cfb|0x7b1036b621|attach|promote_to_live|jack
+2026-11-20 14:28:20|kalshi_jack|cfb|0xf3a6ac44c5|detach|detach_from_live|jack
+2026-11-20 14:29:59|kalshi_jack|mls|0xe5f0ae9cc9|attach|promote_to_live|jack
+2026-11-20 14:47:37|kalshi_jack|epl|0x31706006a0|detach|detach_from_live|cli
+2026-11-20 14:47:37|kalshi_karen|epl|0x91feec8af2|detach|detach_from_live|cli
+2026-11-20 14:47:38|kalshi_marc|epl|0x91feec8af2|detach|detach_from_live|cli
+2026-11-20 14:47:38|kalshi_trey|epl|0x91feec8af2|detach|detach_from_live|cli
+2026-11-20 14:47:39|kalshi_jack|atp|0xdb859a551f|detach|detach_from_live|cli
+2026-11-20 14:47:39|kalshi_karen|atp|0xdb859a551f|detach|detach_from_live|cli
+2026-11-20 14:47:40|kalshi_marc|atp|0xdb859a551f|detach|detach_from_live|cli
+2026-11-20 14:47:40|kalshi_trey|atp|0xdb859a551f|detach|detach_from_live|cli
+2026-11-20 14:47:41|kalshi_jack|bra|0xf5f9294051|detach|detach_from_live|cli
+2026-11-20 14:47:41|kalshi_karen|bra|0xf5f9294051|detach|detach_from_live|cli
+2026-11-20 14:47:42|kalshi_marc|bra|0xf5f9294051|detach|detach_from_live|cli
+2026-11-20 14:47:42|kalshi_trey|bra|0xf5f9294051|detach|detach_from_live|cli
+2026-11-24 20:59:52|kalshi_jack|nba|0xf28e42d20e|attach|promote_to_live|jack
+2026-11-24 20:59:55|kalshi_jack|nba|0xe558bb7b02|attach|promote_to_live|jack
+
+
+### S7 JOURNAL (engine) PM auth/attestation/latch/boot-reconcile ###
+-- earliest + latest journal line retained (retention window) --
+2026-12-01T23:18:35+0000 tc-prod-vm xvfb-run[33089]: 2026-12-01 23:18:35,056 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=3]: 1 rows in 267ms
+2026-12-03T15:23:52+0000 tc-prod-vm xvfb-run[33089]: 2026-12-03 15:23:52,751 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=2]: 1 rows in 143ms
+-- counts since 2026-11-20 (retention-limited) --
+   attestation : 0
+   auth.failure : 0
+   403 : 6967
+   401 : 6689
+   latch : 45
+   disarm : 45
+   boot-reconcile account= : 0
+   OrderPlacementError : 0
+   forbidden : 0
+-- matching lines (head 60) --
+2026-12-02T01:31:10+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:31:10,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xf059aff5…, limit=500, page=0]: 1 rows in 28ms
+2026-12-02T01:31:14+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:31:14,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=12]: 1 rows in 317ms
+2026-12-02T01:31:31+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:31:31,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x226bf122…, limit=500, page=0]: 1 rows in 340ms
+2026-12-02T01:32:09+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:32:09,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=4]: 1 rows in 199ms
+2026-12-02T01:32:41+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:32:41,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=4]: 1 rows in 114ms
+2026-12-02T01:32:58+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:32:58,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xd6966eb1…, limit=500, page=4]: 1 rows in 39ms
+2026-12-02T01:34:46+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:34:46,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xf3a6ac44…, limit=500, page=0]: 1 rows in 284ms
+2026-12-02T01:35:10+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:35:10,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xd6966eb1…, limit=500, page=4]: 1 rows in 30ms
+2026-12-02T01:35:59+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:35:59,315 INFO trading_corp.prediction_markets.live_driver: pm_live_driver cycle kalshi_karen/nba: {'account_id': 'kalshi_karen', 'category': 'nba', 'n_signals': 36, 'n_would_place': 1, 'placed': 1, 'n_disarm_blocked': 0, 'errors': 0, 'n_skip': 35, 'n_reject': 0, 'n_shard_underfunded': 0, 'posts_sent': 1, 'ceiling_latched': False, 'chase_skips': 2, 'floor_skips': 0}
+2026-12-02T01:36:11+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:36:11,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=1]: 1 rows in 212ms
+2026-12-02T01:37:01+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:37:01,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=12]: 1 rows in 224ms
+2026-12-02T01:37:21+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:37:21,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x1d2efa18…, limit=500, page=0]: 1 rows in 70ms
+2026-12-02T01:37:22+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:37:22,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xd6966eb1…, limit=500, page=2]: 1 rows in 436ms
+2026-12-02T01:37:58+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:37:58,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=0]: 1 rows in 33ms
+2026-12-02T01:39:15+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:39:15,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xd6966eb1…, limit=500, page=4]: 1 rows in 297ms
+2026-12-02T01:39:35+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:39:35,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=9]: 1 rows in 405ms
+2026-12-02T01:39:48+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:39:48,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x9f15613e…, limit=500, page=3]: 1 rows in 341ms
+2026-12-02T01:40:47+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:40:47,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x9f15613e…, limit=500, page=2]: 1 rows in 271ms
+2026-12-02T01:43:08+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:43:08,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=4]: 1 rows in 84ms
+2026-12-02T01:43:32+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:43:32,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=1]: 1 rows in 324ms
+2026-12-02T01:43:52+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:43:52,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=3]: 1 rows in 357ms
+2026-12-02T01:43:53+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:43:53,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=6]: 1 rows in 214ms
+2026-12-02T01:43:59+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:43:59,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x79ae0972…, limit=500, page=1]: 1 rows in 55ms
+2026-12-02T01:45:07+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:45:07,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=13]: 1 rows in 189ms
+2026-12-02T01:45:50+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:45:50,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x74629585…, limit=500, page=0]: 1 rows in 176ms
+2026-12-02T01:45:54+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:45:54,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=1]: 1 rows in 35ms
+2026-12-02T01:45:56+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:45:56,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x9f15613e…, limit=500, page=8]: 1 rows in 53ms
+2026-12-02T01:46:01+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:46:01,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x16bb9951…, limit=500, page=1]: 1 rows in 199ms
+2026-12-02T01:47:12+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:47:12,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=0]: 1 rows in 278ms
+2026-12-02T01:48:23+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:48:23,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=1]: 1 rows in 269ms
+2026-12-02T01:48:33+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:48:33,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=15]: 1 rows in 332ms
+2026-12-02T01:48:48+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:48:48,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xfb07f485…, limit=500, page=2]: 1 rows in 324ms
+2026-12-02T01:49:32+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:49:32,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xa797d6bd…, limit=500, page=0]: 1 rows in 138ms
+2026-12-02T01:51:14+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:51:14,118 INFO trading_corp.prediction_markets.live_driver: pm_live_driver cycle kalshi_karen/nba: {'account_id': 'kalshi_karen', 'category': 'nba', 'n_signals': 36, 'n_would_place': 3, 'placed': 3, 'n_disarm_blocked': 0, 'errors': 0, 'n_skip': 33, 'n_reject': 0, 'n_shard_underfunded': 0, 'posts_sent': 3, 'ceiling_latched': False, 'chase_skips': 0, 'floor_skips': 0}
+2026-12-02T01:51:42+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:51:42,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x16bb9951…, limit=500, page=1]: 1 rows in 409ms
+2026-12-02T01:51:59+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:51:59,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=2]: 1 rows in 50ms
+2026-12-02T01:52:04+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:52:04,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=3]: 1 rows in 69ms
+2026-12-02T01:52:34+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:52:34,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x629c2844…, limit=500, page=0]: 1 rows in 49ms
+2026-12-02T01:53:42+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:53:42,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xf3a6ac44…, limit=500, page=0]: 1 rows in 58ms
+2026-12-02T01:53:51+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:53:51,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=6]: 1 rows in 192ms
+2026-12-02T01:54:14+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:54:14,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=1]: 1 rows in 269ms
+2026-12-02T01:54:25+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:54:25,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x52f454c4…, limit=500, page=0]: 1 rows in 210ms
+2026-12-02T01:54:30+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:54:30,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=11]: 1 rows in 471ms
+2026-12-02T01:55:01+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:55:01,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=14]: 1 rows in 311ms
+2026-12-02T01:56:11+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:56:11,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=8]: 1 rows in 36ms
+2026-12-02T01:57:15+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:57:15,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=0]: 1 rows in 287ms
+2026-12-02T01:59:31+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 01:59:31,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x91feec8a…, limit=500, page=1]: 1 rows in 37ms
+2026-12-02T02:00:06+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:00:06,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x1d2efa18…, limit=500, page=0]: 1 rows in 51ms
+2026-12-02T02:00:30+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:00:30,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=7]: 1 rows in 199ms
+2026-12-02T02:00:57+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:00:57,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x226bf122…, limit=500, page=0]: 1 rows in 393ms
+2026-12-02T02:01:32+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:01:32,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xf3a6ac44…, limit=500, page=0]: 1 rows in 35ms
+2026-12-02T02:01:52+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:01:52,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xd6966eb1…, limit=500, page=1]: 1 rows in 290ms
+2026-12-02T02:02:04+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:02:04,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x684baa57…, limit=500, page=1]: 1 rows in 312ms
+2026-12-02T02:02:21+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:02:21,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=3]: 1 rows in 356ms
+2026-12-02T02:03:55+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:03:55,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x9f15613e…, limit=500, page=7]: 1 rows in 274ms
+2026-12-02T02:04:27+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:04:27,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=0]: 1 rows in 253ms
+2026-12-02T02:04:47+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:04:47,403 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x21f33330…, limit=500, page=8]: 1 rows in 272ms
+2026-12-02T02:05:09+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:05:09,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x9f15613e…, limit=500, page=1]: 1 rows in 50ms
+2026-12-02T02:05:27+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:05:27,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0xe8c4d68a…, limit=500, page=0]: 1 rows in 52ms
+2026-12-02T02:07:09+0000 tc-prod-vm xvfb-run[33089]: 2026-12-02 02:07:09,401 INFO trading_corp.data.polymarket_data_api_client: polymarket-data-api positions[0x9f15613e…, limit=500, page=0]: 1 rows in 264ms
+-- live jack cycle heartbeats (last 2h) --
+-- boot-reconcile account lines (head 20) --
+
+### S8 DIVISION HEALTH (brief) ###
+-- Polymarket 410 count last 3 days (expect 0) --
+   410-or-v1-retired lines: 1521
+-- PM cron firings last 3 days (azureuser crontab) --
+# --- Prediction Markets cadence (installed 2026-08-27; daily refresh moved 03:20 -> 05:00 UTC) ---
+*/30 * * * * cd /home/azureuser/trading_corp && PYTHONPATH=. venv/bin/python trading_corp/scripts/pm_cli.py paper-poll >> /home/azureuser/pm_poll.log 2>&1
+0 5 * * * cd /home/azureuser/trading_corp && PYTHONPATH=. venv/bin/python trading_corp/scripts/pm_cli.py refresh --cap 50000 >> /home/azureuser/pm_refresh.log 2>&1
+40 5 * * * cd /home/azureuser/trading_corp && PYTHONPATH=. venv/bin/python trading_corp/scripts/pm_cli.py paper-adjudicate >> /home/azureuser/pm_adjudicate.log 2>&1
+50 5 * * * cd /home/azureuser/trading_corp && PYTHONPATH=. venv/bin/python trading_corp/scripts/pm_cli.py paper-rollup >> /home/azureuser/pm_rollup.log 2>&1
+      2 pm_cli.py paper-adjudicate
+     81 pm_cli.py paper-poll
+      2 pm_cli.py paper-rollup
+      2 pm_cli.py refresh
+-- engine ERROR-priority lines last 3 days (tail 30) --
+-- No entries --
+-- tracebacks last 3 days (count) --
+   Traceback lines: 15
+-- disk + memory --
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        62G   47G   16G  75% /
+MemTotal:        8127884 kB
+MemAvailable:    3833412 kB
+
+=== END DIAG 2026-12-03T15:32:00Z ===
