@@ -1769,5 +1769,17 @@ Vault, no key material); stored in agent_state (attest:{account}); pm_web reads 
 Branch pm-jack-notrading-diag-2026-12-03 @ 6957b2d1 (off prod-live b1ade21c; unpushed). Vault: handoff +
 PM Decisions note filed 2026-12-03.
 
-CRON-LOG ROTATION: pm_poll.log had reached 2.8 GB (unrotated append since 08-27). Staged an azureuser-level
-logrotate (no root; copytruncate, compress, weekly or 200M, keep 8) + daily cron, df-guarded.
+CRON-LOG ROTATION (RUN 2026-12-03 18:25Z): pm_poll.log had reached 2.8 GB (unrotated append since 08-27). Azureuser-level
+logrotate (no root; copytruncate, compress, weekly or 200M, keep 8) + daily cron installed; first rotation reclaimed
+2.8 GB -> 521 MB gz (disk 75% -> 72% / 18 G free); active log writable; all backups kept.
+
+DEPLOYED 2026-12-03 ~21:07-21:09Z (autonomous, post-close; Jack pre-authorized): the attestation monitor + silent-
+account alarm + Telegram alerts + pm_web banner went live. B2 box-scratch full pytest base-vs-head = 0 new failures
+(63 pre-existing identical) + 30 new tests green + import-closure clean. Pre-restart cross-division reconcile GO
+(RH valid, PM 0 in-flight, arm snapshot saved). Graft (backup pm_attest_graft_backup_20261203T210712Z) -> engine
+restart PID 33075->88510 (21:08:20Z) + pm_web 33118->88731 (21:09:33Z). Post-checks GREEN: boot-reconcile x4 all
+reconciled=True latched=False, arm dump byte-identical (jack 26 armed / karen 22 / marc+trey 44 latched preserved),
+jack/karen heartbeats fresh, MACE/bitunix cycling, 0 tracebacks, pm_web healthz 200, no rollback. The monitor's FIRST
+LIVE READ of api_key_region_expiration_ts: jack valid -> 2026-12-10 10:55 ET, karen -> 2026-12-09 10:46 ET,
+marc EXPIRED (10-28), trey EXPIRED (10-29). Telegram ON (state-transition; marc/trey muted). Branch
+pm-jack-notrading-diag-2026-12-03 @ c5ebab33; prod-live FF RESERVED for Jack. marc/trey stay offline per the Board.
