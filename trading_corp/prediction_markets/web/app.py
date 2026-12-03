@@ -36,6 +36,7 @@ from fastapi.templating import Jinja2Templates
 
 from ..db import connect, pm_db_path
 from .. import stats, positions, names, farm, farm_actions, analyze, subdivision, search, loss_grounding, arm, shard_snapshot, heartbeat, scoring
+from .. import attestation_monitor   # attestation-expiry display + silent-account alarm (2026-12-03); mode=ro agent_state read, credential-free
 from .. import tradable_categories   # item 3 (2026-09-15): dependency-free matcher-backed set; hides matcherless SUB-DIVISION tiles (orphans). No broker/pykalshi import (pm_web is credential-free).
 
 
@@ -725,6 +726,52 @@ def _arm_badge(account_id: str | None = None, category: str | None = None, *, no
     return d
 
 
+def _last_entry_ts(conn, account_id: str):
+    """Newest FILLED ENTRY (is_exit=0) submit ts for an account, or None -- 'hours since last order' + the silent-
+    account drought input (rule b). Read-only; tolerant of the table being absent."""
+    try:
+        r = conn.execute("SELECT MAX(submitted_ts) FROM pm_subdivision_order WHERE dry_run=0 AND account_id=? "
+                         "AND is_exit=0 AND outcome_status='filled'", (account_id,)).fetchone()
+    except Exception:  # noqa: BLE001 -- honest-None on any read error
+        return None
+    return int(r[0]) if r and r[0] is not None else None
+
+
+def _pm_health_banner(conn, account_ids, all_liveness, now_ts: int) -> list[dict]:
+    """Per-account HEALTH row for the dashboard banner (attestation expiry + latch state + hours-since-last-order +
+    the silent-account verdict). Read-only: attestation + arm from agent_state mode=ro, signals from the liveness
+    rows, last-order from the journal. Worst-severity first so a NEW red (jack/karen) sits at the top above the
+    muted 'latched (known)' rows (marc/trey). Built entirely in Python so the template is dumb."""
+    ids = list(account_ids)
+    attest = attestation_monitor.read_attestation_display(ids, now_ts=now_ts)
+    armsum, global_armed = attestation_monitor.read_arm_summary(ids, now_ts=now_ts)
+    out = []
+    for aid in ids:
+        a = attest.get(aid)
+        s = armsum.get(aid, {})
+        live = [r for r in all_liveness if r.account_id == aid]
+        any_sig = any((r.n_signals or 0) > 0 for r in live)
+        le = _last_entry_ts(conn, aid)
+        h = attestation_monitor.silent_account_alarm(
+            aid, global_armed=global_armed, armed_count=int(s.get("armed", 0)),
+            latched_count=int(s.get("latched", 0)), total_subs=int(s.get("total", 0)),
+            latch_triggers=s.get("triggers"), latch_age_sec=s.get("latch_age_sec"),
+            any_signals=any_sig, last_entry_ts=le, attest=a, now_ts=now_ts)
+        out.append({
+            "account_id": aid, "severity": h.severity, "band": h.band, "reasons": list(h.reasons),
+            "attest_status": (a.status if a else "unmonitored"),
+            "attest_band": (a.band if a else "grey"),
+            "attest_hours": (a.hours_remaining if a else None),
+            "attest_monitor_stale": (a.monitor_stale if a else True),
+            "attest_read_age_sec": (a.read_age_sec if a else None),
+            "armed": int(s.get("armed", 0)), "latched": int(s.get("latched", 0)), "total": int(s.get("total", 0)),
+            "hours_since_order": (round((now_ts - le) / 3600.0, 1) if le else None),
+        })
+    sev_rank = {"alarm": 0, "known_offline": 1, "ok": 2}
+    out.sort(key=lambda r: (sev_rank.get(r["severity"], 3), r["account_id"]))
+    return out
+
+
 def _cache_marks():
     """The cached Kalshi marks (dict) + the cache's refresh age, or ({}, None). pm_web NEVER reads the venue --
     this is the background poller's cache."""
@@ -772,6 +819,7 @@ def _load_accounts_overview(identity: str | None = None, is_admin_flag: bool = F
             a["open_value"] = _account_open_value(conn, a, marks)         # contracts x bid (cached marks), coverage-honest
             a["liveness"] = [r for r in all_liveness if r.account_id == a["account_id"]]
             a["liveness_alarm"] = liveness_present and heartbeat.any_alarm(a["liveness"])
+        pm_health = _pm_health_banner(conn, [a["account_id"] for a in accounts], all_liveness, int(time.time()))
     for a in accounts:
         _annotate_pnl(a, floor)
     now_ts = int(time.time())
@@ -779,7 +827,8 @@ def _load_accounts_overview(identity: str | None = None, is_admin_flag: bool = F
     return {"accounts": accounts, "arm_badge": _arm_badge(now_ts=now_ts), "thin_floor": floor,
             "value_as_of": value_as_of, "now_ts": now_ts,
             "liveness_present": liveness_present, "liveness": visible_liveness,
-            "any_liveness_alarm": liveness_present and heartbeat.any_alarm(visible_liveness)}
+            "any_liveness_alarm": liveness_present and heartbeat.any_alarm(visible_liveness),
+            "pm_health": pm_health, "pm_health_asof": now_ts}
 
 
 def _load_account(account_id: str, identity: str | None = None, is_admin_flag: bool = False):
@@ -827,6 +876,7 @@ def _load_account(account_id: str, identity: str | None = None, is_admin_flag: b
         liveness_present = heartbeat.table_present(conn)
         live_rows = {r.category: r for r in heartbeat.read_liveness(conn, now_ts=int(time.time()))
                      if r.account_id == account_id}
+        pm_health = _pm_health_banner(conn, [account_id], list(live_rows.values()), int(time.time()))
     for b in agg["subdivisions"]:
         b["liveness"] = live_rows.get(b.get("category"))
     now_ts = int(time.time())
@@ -834,7 +884,8 @@ def _load_account(account_id: str, identity: str | None = None, is_admin_flag: b
             "shard_snap": snap, "shard_snap_table": snap_table, "shard_dir": snap_dir,
             "value_as_of": value_as_of, "now_ts": now_ts,
             "liveness_present": liveness_present, "liveness_rows": list(live_rows.values()),
-            "liveness_alarm": liveness_present and heartbeat.any_alarm(list(live_rows.values()))}
+            "liveness_alarm": liveness_present and heartbeat.any_alarm(list(live_rows.values())),
+            "pm_health": pm_health, "pm_health_asof": now_ts}
 
 
 @app.get("/", response_class=HTMLResponse)

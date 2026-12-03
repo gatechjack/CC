@@ -1558,6 +1558,18 @@ async def run(argv: list[str] | None = None) -> int:
                     _sst.scheduled_shard_snapshot_loop(_snap_db.pm_db_path(), _snap_brokers))
                 log.info("M3 shard-snapshot writer WIRED (%d account(s): %s; 5-min timer)",
                          len(_snap_brokers), sorted(_snap_brokers))
+                # Attestation monitor (2026-12-03): hourly per-account read of api_key_region_expiration_ts via the
+                # SAME credentialed clients, persisted to agent_state for pm_web. Fail-soft; never places an order.
+                # Reuses _snap_brokers so no second broker build. (jack silent-lapse 2026-11-25 -> this + the alarm.)
+                # Own try/except so a monitor-wiring hiccup can neither mislabel nor disturb the shard task above.
+                try:
+                    from trading_corp.prediction_markets import attestation_monitor as _attest
+                    attestation_monitor_task_handle = asyncio.create_task(
+                        _attest.scheduled_attestation_loop(_snap_brokers, log=log))
+                    log.info("attestation monitor WIRED (%d account(s): %s; hourly)",
+                             len(_snap_brokers), sorted(_snap_brokers))
+                except Exception as _attest_exc:  # noqa: BLE001 — never break engine boot
+                    log.exception("attestation monitor wiring FAILED (engine continues): %s", _attest_exc)
             else:
                 log.info("M3 shard-snapshot writer: no credentialed pm_account — not wired")
         except Exception as _snap_exc:  # noqa: BLE001 — never break engine boot

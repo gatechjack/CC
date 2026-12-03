@@ -33,6 +33,37 @@
     </div>
   </header>
 
+  {# ACCOUNT HEALTH BANNER (2026-12-03): attestation expiry + latch/armed state + hours-since-last-order per
+     account, worst-severity first. Read-only, built in Python (_pm_health_banner); only renders where pm_health is
+     passed (accounts overview + account page). Self-contained styles so the shared CSS (+ its cache-bust hash
+     test) is untouched. Born from jack's silent 8-day attestation lapse (2026-11-25 -> 12-03). #}
+  {% if pm_health is defined and pm_health %}
+  <style>
+    .pm-hb{display:flex;flex-wrap:wrap;gap:.4rem;padding:.45rem .8rem;font:12px/1.45 system-ui,-apple-system,sans-serif;background:#0f0f0f;border-bottom:1px solid #222}
+    .pm-hb .chip{padding:.25rem .55rem;border-radius:.35rem;border:1px solid #333;background:#181818;color:#ddd}
+    .pm-hb .chip b{color:#fff}
+    .pm-hb .b-red{border-color:#c0443a;background:#2a1414}
+    .pm-hb .b-amber{border-color:#b8833a;background:#2a2410}
+    .pm-hb .b-green{border-color:#3a7a3a;background:#122012}
+    .pm-hb .b-grey{border-color:#444;background:#1a1a1a;color:#aaa}
+    .pm-hb .sev{font-weight:700;text-transform:uppercase;letter-spacing:.03em;margin:0 .25rem}
+    .pm-hb .asof{color:#888;align-self:center;margin-left:auto}
+    .pm-hb small{color:#bbb}
+  </style>
+  <section class="pm-hb" aria-label="account health">
+    {% for h in pm_health %}
+    <span class="chip b-{{ h.band }}" title="{{ h.reasons|join('; ') }}">
+      <b>{{ h.account_id }}</b><span class="sev">{{ h.severity.replace('_',' ') }}</span>
+      attest: {{ h.attest_status }}{% if h.attest_hours is not none %} ({{ h.attest_hours|round(0,'floor')|int }}h left){% endif %}{% if h.attest_monitor_stale %} [monitor stale]{% endif %}
+      &middot; {{ h.armed }}/{{ h.total }} armed{% if h.latched %}, {{ h.latched }} latched{% endif %}
+      &middot; last order: {% if h.hours_since_order is not none %}{{ h.hours_since_order }}h ago{% else %}&mdash;{% endif %}
+      {% if h.reasons %}<br><small>{{ h.reasons|join('; ') }}</small>{% endif %}
+    </span>
+    {% endfor %}
+    <span class="asof">attestation monitor &middot; hourly</span>
+  </section>
+  {% endif %}
+
   <main {% block main_class %}class="pm-main"{% endblock %}>{% block content %}{% endblock %}</main>
 
   {% block scripts %}{% endblock %}
