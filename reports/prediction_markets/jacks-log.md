@@ -1783,3 +1783,18 @@ jack/karen heartbeats fresh, MACE/bitunix cycling, 0 tracebacks, pm_web healthz 
 LIVE READ of api_key_region_expiration_ts: jack valid -> 2026-12-10 10:55 ET, karen -> 2026-12-09 10:46 ET,
 marc EXPIRED (10-28), trey EXPIRED (10-29). Telegram ON (state-transition; marc/trey muted). Branch
 pm-jack-notrading-diag-2026-12-03 @ c5ebab33; prod-live FF RESERVED for Jack. marc/trey stay offline per the Board.
+
+MORNING CHECK 2026-12-04 ~06:53-07:00Z (~10h post-deploy; READ-ONLY, nothing changed; runners pm_morning_check*
+_2026_12_04.ps1). Deploy healthy and holding: engine 88510 / pm_web 88731 still up, NRestarts=0, no restart since
+21:08-21:09Z, healthz 200, 4 box files still == TARGET. Monitor: all 4 accounts last-read 06:09Z (fresh), jack
+valid -> 2026-12-10 10:55 ET (153.8h), karen -> 2026-12-09 10:46 ET (129.6h), marc/trey still EXPIRED; 0 failed
+reads. Telegram deploy-confirmation SENT ok 2026-12-03T21:08:41Z; 0 telegram failures since deploy. Arm byte-
+identical (sha 95102bf7a37a65ef; 48 armed / 44 latched); NO new latch overnight. jack 14 fills (9 entry / 5 exit) +
+karen 5 fills (3/2) overnight, every entry leg-audit CLEAN, 0 rejects, INVERSION_FIRE=0 (no fire-first). bitunix
+live; equities (MACE/PMCC/PEAD) quiet pre-market (expected). 2 engine tracebacks (01:12Z) = benign transient
+python-telegram-bot get_updates long-poll retry (receive path, self-recovered, not the monitor). Crons clean
+(refresh 9 complete/5 partial/0 failed, adjudicate clean, rollup 271 pairs). Log-rotate daily cron fired 06:10Z
+(no-op, nothing due); pm_poll.log 29.9M + .1.gz 521M; disk 73% / 18 G free; MemAvailable 6.7 G. Observation
+(not a regression): polymarket_data_api_client very chatty (~7.5k lines/10min) -- future log-level trim candidate.
+prod-live FF re-verified clean 2026-12-04 (origin/prod-live still b1ade21c, ancestor of c5ebab33; branch-tip 4
+runtime files == box TARGET); runner pm_ff_prodlive_2026_12_03.ps1 valid as-written. STILL RESERVED for Jack.
