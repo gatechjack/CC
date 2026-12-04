@@ -174,7 +174,8 @@ class TelegramChannel(BoardChannel):
         # self._app.bot.send_message.
         if self._registry is not None:
             self._registry.register_notifier(self._notify_approval)
-        log.info("Telegram channel online (chat_id=%s)", self._chat_id)
+        # chat_id intentionally NOT logged (sensitive) -- the "online" signal is what matters.
+        log.info("Telegram channel online")
 
     async def wait_for_shutdown_signal(self) -> None:
         """Return when polling hits an unrecoverable error (Conflict, etc.)."""
