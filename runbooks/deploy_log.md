@@ -116,6 +116,80 @@ when prod observation warrants a tuning loop.
 
 ---
 
+## 2026-12-07 / 2026-12-08 — MACE TWO-DAY SUMMARY (jack-log): a stuck close traced to reused order ids, the SPY 676 rung closed by hand, and two deploys — unique close ids + a $500 buying-power floor for entries
+
+**Mon 12-07 — the alerts.** The "ticks not updating" and "order rejection" alerts had one cause: the SPY 12-31
+676/673/761/764 ×2 rung hit its profit target Friday and could not be closed. Every close attempt Monday — **39
+attempts in 8 rounds** — was refused by Robinhood with **HTTP 409** and no order was created. Each refused round
+took ~5.5 minutes inside a manage tick, so 8 ticks overran the 600 s limit and the watchdog fired 6 stall alerts;
+a full sweep of the book took ~31 minutes, so dashboard marks went 15–30 minutes between updates. Session, quotes
+and other divisions were healthy. (Vault: `2026-12-07_mace_alert_investigation`.)
+
+**Tue 12-08 — the cause.** Close-order ids were `{rung}-x1 .. -x5`, restarting at 1 on every round. Robinhood
+refuses an id it has already seen, so **a rung got exactly one round of close attempts in its whole life**; if that
+round ended unfilled (normal for a capped winner close), every later close — profit target, stop or time exit —
+was refused. It has existed since launch: **154 refused attempts on three rungs**, including the October XLE
+11-06 rung whose profit target couldn't close, turned into a stop that couldn't close, and ended as a **manual
+close at −$96**. Zero counterexamples. (Vault: `2026-12-08_mace_refid_preopen`.)
+
+**Tue 12-08 — second finding (Jack's).** In the app, a 2-contract close of the SPY rung was refused for buying
+power; closing one contract at a time worked. The engine has always sent the rung's full contract count and has no
+smaller-size path.
+
+**Manual close + reconcile (SPY 676 ×2).** Jack's two 1-contract closes: Robinhood order `6b181545-6fc6-4bdd-9381-
+6ccbb85f50a9` at 0.52 (14:33:42Z) and `6b181697-1993-48ef-836e-459f8792af79` at 0.51 (14:39:19Z). Blended exit
+**0.515** against credit 1.07 → **+$111.00**. Before the one DB write: full DB copy
+`/home/azureuser/mace_spy676_reconcile_backup_20261208T144539Z.db`, pre-image JSON
+`mace_spy676_reconcile_preimage_20261208T144539Z.json`, backup table `mace_rung_bak_20261208_spy676`. Audit row
+**2777141** `mace_manual_close_reconciled`. Script kept at `C:\Users\AA Incorporado\cc\mr_spy676_reconcile_20261208.py`.
+
+**IWM 12-31 252/249/287/290 ×1 closed at profit target** by the engine: exit started 15:19:56Z (trigger mid 0.455),
+filled 15:21:06Z at debit **0.50** → **+$43.00** (46% of credit). First close round for that rung, so its ids
+were fresh.
+
+**Deploy 1 — 16:07 ET (21:07Z), GREEN.** Close ids are now `{rung}-x{round}.{k}` with a round number saved before
+the first order, so ids never repeat across rounds, days or restarts; one `mace_exit_attempt` audit row per
+attempt; a buying-power close refusal stops the round and sends **one urgent alert per rung per session**
+("close one contract at a time"); a 30-minute back-off between unfilled profit-target / time-exit (winner) rounds
+so an unfillable winner can't eat every tick. Stops are never backed off. prod-live **b30ec8a5**.
+
+**Deploy 2 — 17:22 ET (22:22Z), GREEN.** Entries may not take **overnight (1x) buying power below $500**. Each
+entry is priced at the worst credit the entry ladder accepts (0.30 × width → $210 / $140 / $70 per contract for
+$3 / $2 / $1 wide), so the real fill can only use less. Sizes down if it can, otherwise skips with reason
+`bp_floor` and the numbers. Missing overnight figure → no entry. Exits never read the floor. prod-live
+**70027091**, engine PID **133244**, config_hash **158ea99b2a97** (unchanged).
+
+**Jack's rulings (12-08).** (1) **$500 floor** of real overnight buying power for entries. (2) **Automatic
+one-contract-at-a-time closing is deferred**; the urgent alert stands and Jack closes by hand; revisit if the alert
+fires often. (3) The **gross sizing basis** (2026-08-26) is otherwise unchanged.
+
+**Known and left alone.** Entry ids can collide if the engine restarts between 15:45 and 15:58 ET (same mechanism,
+not observed). The resting profit-target order uses one fixed id — same flaw, but that path never runs. Robinhood's
+overnight figure reads **$35.13** above unleveraged buying power (910.81 vs 875.68), cause unknown. On 11-30
+Robinhood took **$18.56** less buying power than the booked max risk, unexplained. All four are in BACKLOG.md.
+
+**Current state (fresh `-readonly` read 2026-12-08 22:31Z + connector).** Census **3 abandoned / 65 closed / 12
+open**; entry_halt false. Open rungs: GDX 01-15 69/67-90/92 ×2 (0.64), GDX 01-15 70/68-91/93 ×2 (0.65), IWM 12-31
+234/231-277/280 ×2 (1.01), IWM 12-31 247/244-281/284 ×2 (0.98), IWM 12-31 248/245-283/286 ×1 (0.95), IWM 01-08
+254/251-289/292 ×1 (0.94), IWM 01-08 258/255-289/292 ×2 (0.92), SPY 12-31 670/667-753/756 ×2 (1.12), SPY 01-08
+680/675-765/770 ×1 (1.55), SPY 01-08 694/689-765/770 ×1 (1.73), XLE 01-15 59/57.5-67.5/69 ×2 (0.47), XLE 01-15
+60/57.5-67.5/70 ×2 (0.77). Day P&L **12-07 $0.00** (no closes), **12-08 +$154.00** (2 closes). **All-time realized
++$491.00** (65 closed). By symbol: SPY +$1,049 (36), IWM +$341 (9), IBIT −$74 (1), XLE −$159 (11), GDX −$666 (8).
+Buying power: gross **$1,821.62** (connector), overnight **$910.81** (ratio 0.5, snapshot audit 2778431),
+unleveraged $875.68; **room above the $500 floor $410.81**.
+
+**Not yet proven live.** The new close ids have not yet closed a real rung. The floor has not yet judged a live
+entry round (first: Wed 12-09 15:45 ET). The forced 21-DTE time exit (11-20) has still never fired.
+
+**Armed checks (session-only — if this Claude session closes they do not run; a new agent must run them by hand,
+see the vault note `MACE handoff -- Wed 12-09 checks`).** Wed 12-09 **09:42 ET** (id fc46cd2f): PID 133244, first
+manage tick prices every rung, 0 auth failures, 0 tracebacks, any exit rows with ref_id + outcome, no
+`mace_overnight_bp_error`. Wed 12-09 **15:52 ET** (id d753e083): the close-id checks plus overnight BP + floor at
+the 15:40 snapshot, and per symbol entered / sized down / skipped `bp_floor` with numbers; no entry refused for
+buying power.
+
+---
+
 ## 2026-12-08 22:22 UTC — MACE: $500 overnight buying-power FLOOR for entries DEPLOYED (agent-driven, autonomous under Jack's 12-08 ruling + brief; after-close window; all-division restart)
 
 **Commits:** `d55ed295` (code + tests) + this ledger on branch `mace-bpfloor-2026-12-08` (BASE `b30ec8a5` =

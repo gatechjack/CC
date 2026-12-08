@@ -39,6 +39,44 @@ config_hash 158ea99b2a97 unchanged; skip reason `bp_floor`. Ref: runbooks/deploy
 
 ---
 
+## MACE — entry order ids can collide on a restart between 15:45 and 15:58 ET  *(2026-12-08 — filed with the close-id fix; known, left alone)*
+
+**Problem.** Entry ids are `{rung_id}-a{k}` (`trading_corp/mace/execution.py:897`); the rung_id carries the session
+date, so each day's ids are fresh. But if the engine restarts after the 15:45 ET entry round has sent `-a1..` and
+before the 15:58 cutoff, a catch-up round for the same rung would re-send the same ids and Robinhood would refuse
+them (the 12-07 409 mechanism). Not observed. **Proposed:** reuse the persisted-round pattern from the exit fix
+(`exit_combo_id`, `execution.py:169`). **Priority:** low; avoid restarts in that 13-minute window meanwhile.
+
+---
+
+## MACE — resting profit-target order id is a single fixed id (dormant)  *(2026-12-08 — filed with the close-id fix)*
+
+**Problem.** The resting PT order (`execution.py:1151`) uses one fixed id `{rung_id}-pt`; a second placement on
+the same rung would collide like the old `-x{k}` ids. The resting-PT mechanism is not used today (pt_order_id is
+NULL on every rung; PT runs as the synthetic mark trigger + winner close). **Proposed:** fix only if the resting
+PT is ever enabled. **Priority:** none while dormant.
+
+---
+
+## MACE — the $500 entry floor is a code default, not config  *(2026-12-08 — filed with the floor deploy)*
+
+**Fact.** `SizingConfig.entry_bp_floor_enabled` / `entry_bp_floor_usd` (`trading_corp/mace/config.py:75-76`) are
+code defaults so config_hash 158ea99b2a97 stayed unchanged. Changing the amount today needs a code edit + graft +
+restart. **Proposed:** move both keys into `config/mace.yaml` at the next deploy that changes config anyway;
+that changes config_hash (expected, document the new hash). **Priority:** low.
+
+---
+
+## MACE — Robinhood's buying-power rule for closing orders is unknown  *(2026-12-08 — filed with the close-id fix)*
+
+**Fact.** On 12-08 the app refused Jack's 2-contract SPY 676 close for buying power while a 1-contract close went
+through, with only a ~$104 debit against $164 overnight BP — so "debit vs BP" does not explain it. The engine
+now writes one `mace_exit_attempt` row per close attempt and a `mace_exit_refused_buying_power` row + one urgent
+alert per rung per session on a refusal. **Watch:** those rows are the evidence; count them before reopening
+the deferred one-contract-at-a-time item above. **Priority:** watch.
+
+---
+
 ## MACE — holiday + early-close awareness  *(✅ DONE 2026-11-24 — deployed; pending Thu/Fri live proof)*
 
 **Done.** `management.session_close_aware` (code-default True; config_hash 158ea99b2a97 preserved) deployed
