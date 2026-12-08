@@ -516,7 +516,9 @@ async def test_exit_cancels_pt_first_then_debit_ladder_fills():
     assert out.realized_pnl == pytest.approx((1.18 - 2.04) * 100.0)
     assert port.cancel_calls[0] == "PT1"                       # PT cancelled FIRST
     assert port.place_calls[0].direction == bp.DIR_DEBIT
-    assert port.place_calls[0].combo_id == f"{RUNG_ID}-x1"
+    # 2026-12-08: per-round close ids ({rung_id}-x{round}.{k}); legacy -x1 pinned in
+    # tests/test_mace_close_ids_bp.py::test_flags_off_reproduces_legacy_exactly.
+    assert port.place_calls[0].combo_id == f"{RUNG_ID}-x1.1"
     assert store.get(RUNG_ID).status == RUNG_CLOSED
 
 

@@ -37,8 +37,12 @@ Load-bearing invariants (plan § Behavior specifications):
 
   DETERMINISTIC IDS. Every attempt carries a distinct ref_id derived from the
   rung's deterministic combo_id (`mace-{sym}-{expiry}-{strikes}-{yyyymmdd}`):
-  entry `-a{k}`, exit `-x{k}`, PT `-pt`. RH dedupes a repeated ref_id, so a fresh
-  id per attempt is required; reconcile matches a crash-orphaned `submitting`
+  entry `-a{k}`, exit `-x{round}.{k}` (2026-12-08; legacy `-x{k}` with the
+  exit_round_ids flag off), PT `-pt`. RH dedupes a repeated ref_id, so a fresh
+  id per attempt is required -- and the legacy exit `-x{k}` restarted k every
+  round, so every round after a rung's first re-sent ids RH had already seen
+  (the 12-07 HTTP 409s). The exit round number is persisted in extra_json before
+  the round's first order. Reconcile matches a crash-orphaned `submitting`
   rung against broker orders by that combo_id prefix.
 
   FILL BASIS (2026-11-19). `credit_actual` and `exit_debit` book the broker's
@@ -57,7 +61,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime, time as dtime
+from datetime import date, datetime, time as dtime, timedelta
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP, ROUND_UP
 from typing import Callable, Optional, Sequence
 
@@ -160,6 +164,22 @@ def _spec_from_legs_json(legs_json_str: Optional[str], symbol: str,
     return CondorSpec(symbol=symbol, expiry=date.fromisoformat(expiry_str),
                       short_put=0.0, long_put=0.0, short_call=0.0, long_call=0.0,
                       width_dollars=float(width_dollars))
+
+
+def exit_combo_id(rung_id: str, k: int, round_no: Optional[int] = None) -> str:
+    """Close-order ref_id for attempt k. round_no None -> the LEGACY id {rung_id}-x{k}.
+    With a round number -> {rung_id}-x{round}.{k}. A legacy suffix is digits only; a new suffix
+    always contains '.', so a new id can never equal any legacy id. Both keep the
+    '{rung_id}-x' prefix the working-order sweep matches."""
+    if round_no is None:
+        return f"{rung_id}-x{k}"
+    return f"{rung_id}-x{int(round_no)}.{int(k)}"
+
+
+def is_buying_power_refusal(text: object) -> bool:
+    """True when a broker refusal's text cites buying power (RH: 'You do not have enough
+    overnight buying power to place this order.')."""
+    return "buying power" in str(text or "").lower()
 
 
 def _parse_extra(extra_json_str: Optional[str]) -> Optional[dict]:
@@ -457,6 +477,23 @@ class RungStore:
             blk["since"] = ts
         self._merge_extra(rung_id, {"closing": blk})
         return blk["redrives"]
+
+    # -- close-round ids / BP-refusal alert / winner back-off (2026-12-08) -------
+    def next_exit_round(self, rung_id: str) -> int:
+        """Increment and PERSIST the rung's close-round counter (extra_json 'exit_round') and
+        return the new round number. Called BEFORE the round's first order, so a restart
+        mid-round or between rounds never re-uses a round number (and so never re-sends a
+        ref_id RH has already seen)."""
+        cur = self._read_extra(rung_id)
+        n = int(cur.get("exit_round") or 0) + 1
+        self._merge_extra(rung_id, {"exit_round": n})
+        return n
+
+    def get_extra_key(self, rung_id: str, key: str):
+        return self._read_extra(rung_id).get(key)
+
+    def set_extra_key(self, rung_id: str, key: str, value) -> None:
+        self._merge_extra(rung_id, {key: value})
 
     def set_closing_parked(self, rung_id: str, ts: str) -> None:
         """Mark a CLOSING rung PARKED (re-drive cap hit): the manager stops the tight
@@ -1205,6 +1242,19 @@ class MaceExecutor:
                 return ExitOutcome(rung_id, False, reason=reason, aborted=True)
             self.store.clear_exit_order(rung_id)  # prior order confirmed dead -> fresh ladder
 
+        # 1c) WINNER BACK-OFF (2026-12-08, Change 3): a winner round (PT / TIME above the DTE
+        # floor -- the only callers passing defer_on_unfilled=True) that ended unfilled stamps
+        # exit_backoff_until; until then a new winner round is skipped (rung stays OPEN, no quotes,
+        # no order) so an unfillable PT cannot re-run a 5-attempt ladder every tick and overrun the
+        # tick budget (12-07). Committed closes (stop/exdiv/gap/DTE-floor time/21-DTE force) pass
+        # defer_on_unfilled=False and are NEVER backed off.
+        if defer_on_unfilled and self.cfg.execution.exit_winner_backoff:
+            until = self.store.get_extra_key(rung_id, "exit_backoff_until")
+            if until and self._backoff_active(until):
+                self._audit("mace_exit_backoff", rung_id=rung_id, reason=reason,
+                            symbol=spec.symbol, until=until)
+                return ExitOutcome(rung_id, False, reason=reason, deferred=True)
+
         # 2) Pricing mode (GDX P1 fix 2026-09-11). WINNER (time-exit>floor / PT) prices at
         # MID and caps the debit at mid + exit_winner_band -- never cross the whole spread
         # on a profitable close. A resting PT (pt_order_id set) is a committed close ->
@@ -1228,6 +1278,9 @@ class MaceExecutor:
                     pricing=("winner" if winner else "marketable"),
                     trigger_mid=(round(winner_anchor, 4) if winner_anchor is not None else None),
                     line=exit_disposition_line(spec, reason, phase="start"))
+        # Change 1 (2026-12-08): persist this round's number BEFORE its first order so every
+        # attempt id is unique across rounds, days and restarts. Off -> legacy ids (round None).
+        round_no = (self.store.next_exit_round(rung_id) if x.exit_round_ids else None)
 
         for k in range(1, x.exit_max_attempts + 1):
             quotes = await self._fresh_quotes(spec)
@@ -1256,7 +1309,16 @@ class MaceExecutor:
                 limit = round_to_tick(raw, x.entry_tick_usd, mode="up")
             if limit > ceiling:
                 limit = ceiling  # never pay more than max structural value (width)
-            combo_id = f"{rung_id}-x{k}"
+            combo_id = exit_combo_id(rung_id, k, round_no)
+
+            def _attempt(outcome: str, **extra_fields) -> None:
+                # Change 1: one row per close attempt (incl. accepted-then-cancelled, which
+                # otherwise leave no row). Off -> no row (legacy).
+                if round_no is not None:
+                    self._audit("mace_exit_attempt", rung_id=rung_id, symbol=spec.symbol,
+                                reason=reason, round=round_no, attempt=k, ref_id=combo_id,
+                                price=limit, quantity=contracts, outcome=outcome,
+                                **extra_fields)
 
             try:
                 res = await self._place(
@@ -1265,9 +1327,18 @@ class MaceExecutor:
             except MaceRiskRejected as rej:
                 # Risk gate blocked the close (unexpected for a risk-reducing close);
                 # fail-safe -> stay CLOSING + URGENT, never place.
+                _attempt("risk_rejected", detail=str(rej))
                 self._audit("mace_exit_risk_reject", rung_id=rung_id, attempt=k, detail=str(rej))
                 return self._exit_exhausted(spec, rung_id, reason, k)
             except bp.MaceOrderRejected as rej:
+                if x.exit_bp_refusal_stop and is_buying_power_refusal(rej):
+                    # Change 2 (2026-12-08): a BUYING-POWER refusal will not clear by re-sending
+                    # the same quantity in the same round -> stop this round's ladder.
+                    _attempt("refused_buying_power", detail=str(rej))
+                    return self._exit_refused_buying_power(
+                        spec, rung_id, reason, k, contracts, limit, combo_id, str(rej),
+                        defer_on_unfilled=defer_on_unfilled)
+                _attempt("refused", detail=str(rej))
                 # DEFINITIVE broker reject on THIS attempt -- no order id came back, so NOTHING is
                 # resting at the broker (e.g. RH "empty response" on a dead-wing/no-market combo).
                 # This is the 2026-10-05 latch mechanism's ROOT: previously it fell to the generic
@@ -1281,15 +1352,18 @@ class MaceExecutor:
             except Exception as exc:  # noqa: BLE001
                 # FAKE-FILL GUARD: an AMBIGUOUS error (network/timeout/lost response) -- the order
                 # MIGHT be live -> never book, never place another; stay CLOSING + URGENT backstop.
+                _attempt("error", detail=str(exc))
                 self._audit("mace_exit_error", rung_id=rung_id, attempt=k, error=str(exc))
                 self.notifier.error(loop="exit", exc=exc)
                 return self._exit_exhausted(spec, rung_id, reason, k)
 
             if res.is_filled:
+                _attempt("filled", order_id=res.order_id)
                 self.store.clear_exit_order(rung_id)
                 return self._book_exit_fill(
                     rung, reason, await self._booked_close_debit(rung, res, limit, reason))
             if self._is_partial(res):
+                _attempt("partial", order_id=res.order_id, processed=res.processed_quantity)
                 return self._exit_partial(spec, rung_id, reason, k, res)
 
             oid = res.order_id
@@ -1305,20 +1379,26 @@ class MaceExecutor:
                     self._audit("mace_exit_cancel_error", rung_id=rung_id, order_id=oid, error=str(exc))
                 confirmed = await self._poll_until_terminal(oid)
                 if confirmed is not None and confirmed.is_filled:
+                    _attempt("filled", order_id=oid)
                     self.store.clear_exit_order(rung_id)
                     return self._book_exit_fill(
                         rung, reason,
                         await self._booked_close_debit(rung, confirmed, limit, reason))
                 if confirmed is not None and self._is_partial(confirmed):
+                    _attempt("partial", order_id=oid, processed=confirmed.processed_quantity)
                     self.store.clear_exit_order(rung_id)
                     return self._exit_partial(spec, rung_id, reason, k, confirmed)
                 if confirmed is None or not confirmed.is_terminal:
                     # unconfirmed -> may still be live; do NOT place another. Leave the persisted
                     # exit_order_id so the next tick's preamble reconciles it (crash-recovery).
+                    _attempt("unconfirmed", order_id=oid)
                     self._audit("mace_exit_unconfirmed", rung_id=rung_id, attempt=k, order_id=oid)
                     return self._exit_exhausted(spec, rung_id, reason, k)
                 # confirmed dead -> clear the persisted pointer, next attempt.
+                _attempt("cancelled", order_id=oid, state=str(confirmed.state))
                 self.store.clear_exit_order(rung_id)
+            else:
+                _attempt("no_order_id")
             # no order id -> next attempt.
 
         # Ladder exhausted. WINNER-defer: leave the rung OPEN + retry next tick. But if the ladder
@@ -1334,8 +1414,60 @@ class MaceExecutor:
                     self.store.set_exit_order(rung_id, working.order_id, limit, reason)
                 return self._exit_exhausted(spec, rung_id, reason, x.exit_max_attempts)
         if defer_on_unfilled:
+            self._stamp_winner_backoff(rung_id)
             return self._exit_deferred(spec, rung_id, reason)
         return self._exit_exhausted(spec, rung_id, reason, x.exit_max_attempts)
+
+    # -- 2026-12-08 helpers: winner back-off + buying-power refusal ------------
+    def _backoff_active(self, until_iso: str) -> bool:
+        try:
+            until = datetime.fromisoformat(str(until_iso))
+        except (TypeError, ValueError):
+            return False                       # unreadable stamp -> never block a close
+        now = self._now_utc()
+        if until.tzinfo is None and now.tzinfo is not None:
+            until = until.replace(tzinfo=now.tzinfo)
+        return now < until
+
+    def _stamp_winner_backoff(self, rung_id: str) -> None:
+        """Change 3: a winner round ended unfilled -> no new winner round for back-off seconds."""
+        x = self.cfg.execution
+        if not x.exit_winner_backoff or x.exit_winner_backoff_sec <= 0:
+            return
+        until = (self._now_utc() + timedelta(seconds=int(x.exit_winner_backoff_sec))
+                 ).isoformat(timespec="seconds")
+        self.store.set_extra_key(rung_id, "exit_backoff_until", until)
+
+    def _exit_refused_buying_power(self, spec: CondorSpec, rung_id: str, reason: str, k: int,
+                                   contracts: int, price: float, ref_id: str, text: str, *,
+                                   defer_on_unfilled: bool) -> ExitOutcome:
+        """Change 2 (2026-12-08): RH refused a CLOSE for buying power (Jack 12-08: a 2-lot close
+        refused in the app; 1 lot at a time worked). Re-sending the same quantity cannot clear
+        it, so this round's ladder STOPS. Audit every refusal; alert ONCE per rung per ET session
+        (marker persisted in extra_json so a restart does not re-alert). The rung is NEVER
+        booked closed here:
+          - WINNER (PT / TIME above floor): rung stays OPEN (never marked closing) and the
+            winner back-off applies; re-evaluated on later ticks.
+          - COMMITTED (stop / exdiv / gap / forced time): rung stays CLOSING (marked at the
+            ladder start). _drive_closing re-evaluates and re-drives it every tick (fresh ids),
+            capped then PARKED with its own URGENT alert -- never silently deferred."""
+        self._audit("mace_exit_refused_buying_power", rung_id=rung_id, symbol=spec.symbol,
+                    reason=reason, attempt=k, quantity=contracts, price=price, ref_id=ref_id,
+                    text=text)
+        session = self._now_et().date().isoformat()
+        if self.store.get_extra_key(rung_id, "bp_refusal_alerted") != session:
+            self.store.set_extra_key(rung_id, "bp_refusal_alerted", session)
+            self.notifier.breaker(
+                condition=f"{spec.symbol} CLOSE REFUSED -- buying power ({reason})",
+                lines=[f"rung {rung_id}", f"qty {contracts} @ {price:.2f} debit",
+                       f"RH: {text}"],
+                suggested_action=("close this rung ONE CONTRACT AT A TIME in the Robinhood app, "
+                                  "then reconcile; the engine keeps re-evaluating it"))
+        if defer_on_unfilled:
+            self._stamp_winner_backoff(rung_id)
+            return ExitOutcome(rung_id, False, reason=reason, attempts=k, deferred=True)
+        self.store.mark_closing(rung_id, exit_reason=reason, ts=self._utc_iso())
+        return ExitOutcome(rung_id, False, reason=reason, attempts=k, exhausted=True)
 
     async def _working_exit_order(self, rung_id: str):
         """A working (non-terminal) close order resting on the account for this rung

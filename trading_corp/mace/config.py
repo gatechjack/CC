@@ -160,6 +160,21 @@ class ExecutionConfig:
     exit_fill_wait_sec: int
     exit_max_attempts: int
     exit_hard_ceiling_mult_of_width: float
+    # 2026-12-08 close-order hardening. CODE DEFAULTS ONLY -- deliberately NOT read from mace.yaml,
+    # so config_hash (sha256 of the yaml bytes) is preserved. Each False reproduces the
+    # pre-2026-12-08 behaviour exactly.
+    # Change 1: per-round close ids {rung_id}-x{round}.{k} (round persisted in extra_json before
+    # the round's first order) + one mace_exit_attempt audit row per close attempt. Off -> legacy
+    # {rung_id}-x{k} (k restarts every round -> RH refuses the repeat; the 12-07 409s).
+    exit_round_ids: bool = True
+    # Change 2: a close refused for BUYING POWER stops that round's ladder, audits
+    # mace_exit_refused_buying_power and alerts once per rung per session (close 1 lot at a time).
+    exit_bp_refusal_stop: bool = True
+    # Change 3: after a WINNER round (PT / TIME above the DTE floor) ends unfilled, skip new close
+    # rounds on that rung for exit_winner_backoff_sec. Stops, exdiv/gap, the DTE-floor forced time
+    # exit and the 21-DTE threatened force are NEVER backed off (they are not winner rounds).
+    exit_winner_backoff: bool = True
+    exit_winner_backoff_sec: int = 1800
 
 
 @dataclass(frozen=True)
