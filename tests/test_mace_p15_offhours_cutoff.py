@@ -193,3 +193,14 @@ async def test_p15_manager_window_same_day_in_window_unchanged(tmp_path):
     mgr = _mgr(cfg, execu, now_et_fn=_Clock(_t(15, 46), _t(15, 47), _t(15, 48)))
     await mgr.evaluate_and_enter(MGR_SESSION)                # same-day 2026-08-12
     assert [s for s, _ in execu.calls] == ["GLD", "USO", "SPY"]   # IVR 90 > 60 > 30, all ran
+
+# -- 2026-12-08 overnight-BP entry floor ---------------------------------------------
+# These tests pin PRE-FLOOR entry behaviour; their contexts carry no overnight figure, so
+# the default-on floor would fail closed. Run them with the floor OFF (== today's code
+# path, proven equal to entry_bp_floor_enabled=False in tests/test_mace_bp_floor.py).
+import pytest as _pytest_bpfloor
+
+
+@_pytest_bpfloor.fixture(autouse=True)
+def _mace_bp_floor_off(monkeypatch):
+    monkeypatch.setattr("trading_corp.mace.strategy.bp_floor_enabled", lambda cfg: False)

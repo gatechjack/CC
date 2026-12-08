@@ -388,6 +388,29 @@ class RobinhoodOptionsBroker(OptionsBrokerPort):
         return PortSnapshot(equity=equity, cash=s.cash, market_value=None,
                             available_buying_power=s.available_buying_power)
 
+    async def overnight_buying_power(self) -> dict:
+        """OVERNIGHT (1x) buying power for the entry floor (Jack's ruling 2026-12-08).
+        Reads the bound account's profile margin_balances -- the SAME two fields
+        brokers/robinhood.py (snapshot, ~L643-647) divides to produce the gross figure
+        MACE already receives:  gross = overnight_buying_power / overnight_ratio.
+        A plain read on the already-loaded session (same pattern as open_orders);
+        no login/auth path. Missing fields -> None values (the floor then skips)."""
+        import robin_stocks.robinhood as rs  # type: ignore
+        acct = getattr(self._broker, "_account_number", "") or None
+        prof = await asyncio.to_thread(rs.profiles.load_account_profile, acct) or {}
+        mb = prof.get("margin_balances") if isinstance(prof, dict) else None
+        mb = mb if isinstance(mb, dict) else {}
+
+        def _num(key):
+            try:
+                v = mb.get(key)
+                return float(v) if v is not None else None
+            except (TypeError, ValueError):
+                return None
+
+        return {"overnight_buying_power": _num("overnight_buying_power"),
+                "overnight_ratio": _num("overnight_ratio")}
+
     async def account_assertions(self) -> AccountInfo:
         acct = getattr(self._broker, "_account_number", "") or None
         m = re.search(r"(\d+)", self._broker.option_level or "")

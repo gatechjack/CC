@@ -89,3 +89,14 @@ def test_zero_never_blocks_even_on_repeated_stops():
     rungs = [_stop_rung(WED, "r-stop-1"), _stop_rung(date(2026, 11, 12), "r-stop-2")]
     r0 = st.evaluate_entry("SPY", _cooldown(0), _ctx(WED, THU, rungs))
     assert r0.skip_reason == SKIP_NO_EXPIRY
+
+# -- 2026-12-08 overnight-BP entry floor ---------------------------------------------
+# These tests pin PRE-FLOOR entry behaviour; their contexts carry no overnight figure, so
+# the default-on floor would fail closed. Run them with the floor OFF (== today's code
+# path, proven equal to entry_bp_floor_enabled=False in tests/test_mace_bp_floor.py).
+import pytest as _pytest_bpfloor
+
+
+@_pytest_bpfloor.fixture(autouse=True)
+def _mace_bp_floor_off(monkeypatch):
+    monkeypatch.setattr("trading_corp.mace.strategy.bp_floor_enabled", lambda cfg: False)

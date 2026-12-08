@@ -67,13 +67,16 @@ SKIP_CREDIT_FLOOR_DRIFT = "credit_floor_drift"  # entry-ladder stand-down
 # short / sell-to-open where long). build_condor shifts the short within the
 # delta band to avoid it; this is recorded only when no in-band shift clears.
 SKIP_STRIKE_COLLISION = "strike_collision"
+# bp_floor (2026-12-08, Jack's ruling): even one contract would take overnight (1x)
+# buying power below cfg.sizing.entry_bp_floor_usd. Entries only.
+SKIP_BP_FLOOR = "bp_floor"
 SKIP_REASONS = frozenset(
     {
         SKIP_CAPACITY, SKIP_WEEKLY_BUDGET, SKIP_COOLDOWN, SKIP_BLACKOUT,
         SKIP_IVR, SKIP_NO_EXPIRY, SKIP_NO_DELTA_STRIKE, SKIP_NO_WING,
         SKIP_RISK_BAND, SKIP_CREDIT_FLOOR, SKIP_BUDGET, SKIP_RESERVE,
         SKIP_RISK_REJECT, SKIP_NO_EQUITY_SNAPSHOT, SKIP_CREDIT_FLOOR_DRIFT,
-        SKIP_STRIKE_COLLISION,
+        SKIP_STRIKE_COLLISION, SKIP_BP_FLOOR,
     }
 )
 
@@ -302,6 +305,8 @@ class EvalResult:
     ivr_value: float | None = None    # 0–100 normalized (audit even when stale)
     overflow: bool = False            # authorized via overflow routing (T6)
     detail: str = ""                  # free-form audit detail (e.g. staleness age)
+    # Overnight-BP floor numbers (2026-12-08); None when the floor did not run.
+    bp_floor: dict | None = None
 
 
 @dataclass(frozen=True)

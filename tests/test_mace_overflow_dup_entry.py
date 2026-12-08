@@ -134,3 +134,14 @@ async def test_manager_places_once_when_second_symbol_forfeits(tmp_path):
     assert evals["SPY"]["entered"] is True
     assert evals["GLD"]["entered"] is False
     assert evals["GLD"]["skip_reason"] == SKIP_CREDIT_FLOOR   # per-symbol observability
+
+# -- 2026-12-08 overnight-BP entry floor ---------------------------------------------
+# These tests pin PRE-FLOOR entry behaviour; their contexts carry no overnight figure, so
+# the default-on floor would fail closed. Run them with the floor OFF (== today's code
+# path, proven equal to entry_bp_floor_enabled=False in tests/test_mace_bp_floor.py).
+import pytest as _pytest_bpfloor
+
+
+@_pytest_bpfloor.fixture(autouse=True)
+def _mace_bp_floor_off(monkeypatch):
+    monkeypatch.setattr("trading_corp.mace.strategy.bp_floor_enabled", lambda cfg: False)

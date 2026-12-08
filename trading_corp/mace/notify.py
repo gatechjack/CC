@@ -74,9 +74,12 @@ def format_breaker(condition: str, lines: list[str], suggested_action: str,
 def format_daily_summary(session_date: str, equity: float | None, hwm: float | None,
                          open_rungs: list[str], day_pnl: float,
                          breaker_states: list[str],
-                         next_blackouts: list[str]) -> str:
+                         next_blackouts: list[str], **bp) -> str:
     lines = [f"MACE daily summary {session_date}",
              f"equity {_money(equity)} - HWM {_money(hwm)} - day P&L {_signed(day_pnl)}"]
+    if "bp_floor" in bp:  # overnight-BP floor on (2026-12-08); absent -> text unchanged
+        lines.append(f"overnight buying power {_money(bp.get('overnight_buying_power'))}"
+                     f" - entry floor {_money(bp.get('bp_floor'))}")
     if open_rungs:
         lines.append(f"open rungs ({len(open_rungs)}):")
         lines.extend(f"  {r}" for r in open_rungs)

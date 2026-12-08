@@ -234,3 +234,14 @@ async def test_reserve_binds_after_first_fill_second_superseded(tmp_path):
     sup = [p for k, p in audits if k == "mace_entry_superseded"]
     assert len(sup) == 2 and all(p["skip_reason"] == SKIP_RESERVE for p in sup)
     assert len(res.outcomes) == 1 and res.outcomes[0].filled
+
+# -- 2026-12-08 overnight-BP entry floor ---------------------------------------------
+# These tests pin PRE-FLOOR entry behaviour; their contexts carry no overnight figure, so
+# the default-on floor would fail closed. Run them with the floor OFF (== today's code
+# path, proven equal to entry_bp_floor_enabled=False in tests/test_mace_bp_floor.py).
+import pytest as _pytest_bpfloor
+
+
+@_pytest_bpfloor.fixture(autouse=True)
+def _mace_bp_floor_off(monkeypatch):
+    monkeypatch.setattr("trading_corp.mace.strategy.bp_floor_enabled", lambda cfg: False)

@@ -30,7 +30,7 @@ from trading_corp.mace.domain import (
     SKIP_BLACKOUT, SKIP_BUDGET, SKIP_CAPACITY, SKIP_COOLDOWN, SKIP_CREDIT_FLOOR,
     SKIP_IVR, SKIP_NO_DELTA_STRIKE, SKIP_NO_EQUITY_SNAPSHOT, SKIP_NO_EXPIRY,
     SKIP_NO_WING, SKIP_RESERVE, SKIP_RISK_BAND, SKIP_RISK_REJECT,
-    SKIP_STRIKE_COLLISION, SKIP_WEEKLY_BUDGET,
+    SKIP_STRIKE_COLLISION, SKIP_WEEKLY_BUDGET, SKIP_BP_FLOOR,
     BreakerState, CondorSpec, EvalResult, OptionQuote, QuoteSnapshot, RungState, iso_week,
 )
 
@@ -95,6 +95,10 @@ class EntryContext:
     # manager sets it in build_entry_context; it survives the per-placement
     # dataclasses.replace(rungs=...). Unused by the legacy 'equity' (total-book) basis.
     eval_start_open_max_risk: float | None = None
+    # OVERNIGHT (1x) buying power read at THIS eval's start (2026-12-08 floor) =
+    # Robinhood margin_balances.overnight_buying_power (== gross x overnight_ratio). Only
+    # read/used when cfg.sizing.entry_bp_floor_enabled. None/0 -> no-basis skip.
+    overnight_buying_power: float | None = None
 
     def next_session(self) -> date:
         return self.next_session_date or next_session(self.session_date)
@@ -623,6 +627,64 @@ def max_risk_usd(width: float, credit_mid: float, contracts: int) -> float:
     return (width - credit_mid) * 100.0 * contracts
 
 
+# ── overnight buying-power floor (Jack's ruling 2026-12-08) ──────────────
+# Robinhood holds each condor's FULL WIDTH as collateral and credits the premium to cash,
+# so an entry takes  width*100*c - premium  = max_risk_usd at the FILL credit (+ cents of
+# fees) from overnight buying power (13/13 entries 11-20..12-02 reconcile). The fill is
+# unknown at eval time and the ladder walks BELOW mid, so the floor prices consumption at
+# the LOWEST credit the entry ladder can ever accept (execution._floor_for:
+# credit_floor_pct_of_width x width; run_entry stands down below it) -> the floor holds
+# whatever the fill.
+
+def bp_floor_enabled(cfg: "MaceConfig") -> bool:
+    return bool(getattr(cfg.sizing, "entry_bp_floor_enabled", False))
+
+
+def bp_floor_consumption_per_contract(cfg: "MaceConfig", width: float) -> float:
+    return max_risk_usd(width, cfg.entry.credit_floor_pct_of_width * width, 1)
+
+
+def bp_placed_this_round(ctx: "EntryContext") -> float:
+    """Booked max risk of rungs placed WITHIN this eval (now - eval-start baseline)."""
+    total_open = sum_open_max_risk(ctx.rungs)
+    baseline = ctx.eval_start_open_max_risk
+    if baseline is None:
+        baseline = total_open
+    return max(0.0, total_open - float(baseline))
+
+
+def _cents(x: float) -> int:
+    return int(round(float(x) * 100.0))
+
+
+def bp_floor_fit(cfg: "MaceConfig", ctx: "EntryContext", width: float,
+                 contracts: int) -> tuple[int, dict]:
+    """Largest count <= `contracts` that keeps
+        overnight_now - placed_this_round - n*per_contract >= floor
+    (integer cents: exactly at the floor is allowed, one cent below is not), plus the
+    numbers for the audit row."""
+    obp = float(ctx.overnight_buying_power or 0.0)
+    floor_usd = float(cfg.sizing.entry_bp_floor_usd)
+    placed = bp_placed_this_round(ctx)
+    per = bp_floor_consumption_per_contract(cfg, width)
+    room_c = _cents(obp) - _cents(placed) - _cents(floor_usd)
+    per_c = _cents(per)
+    fit = contracts if per_c <= 0 else max(0, min(contracts, room_c // per_c if room_c >= 0 else 0))
+    n = fit if fit > 0 else 1                      # numbers shown for the entry actually judged
+    nums = {
+        "overnight_buying_power": round(obp, 4),
+        "floor": round(floor_usd, 2),
+        "placed_this_round": round(placed, 2),
+        "consumption": round(per * n, 2),
+        "consumption_per_contract": round(per, 2),
+        "projected_remaining": round(obp - placed - per * n, 2),
+        "contracts_full": int(contracts),
+        "contracts_allowed": int(fit),
+        "sized_down": bool(0 < fit < contracts),
+    }
+    return fit, nums
+
+
 # ── entry pipeline ───────────────────────────────────────────────────────
 
 def _skip(symbol: str, reason: str, *, ivr_status: str = IVR_OK,
@@ -651,6 +713,12 @@ def evaluate_entry(symbol: str, cfg: MaceConfig, ctx: EntryContext,
     #    still applies unchanged. Breakers keep reading equity independently.
     if not _uses_available_bp(cfg, ctx) and (ctx.equity is None or ctx.equity <= 0):
         return _skip(symbol, SKIP_NO_EQUITY_SNAPSHOT)
+    # 0b. overnight-BP floor (2026-12-08): the floor needs a usable overnight figure. Missing
+    #     or zero = the SAME no-basis skip as above -- never treated as room to trade.
+    floor_on = bp_floor_enabled(cfg)
+    if floor_on and (ctx.overnight_buying_power is None or ctx.overnight_buying_power <= 0):
+        return _skip(symbol, SKIP_NO_EQUITY_SNAPSHOT,
+                     detail="overnight buying power unavailable (bp floor)")
 
     # 1. capacity
     if open_rung_count(ctx.rungs, symbol) >= e.max_rungs_per_symbol:
@@ -712,6 +780,25 @@ def evaluate_entry(symbol: str, cfg: MaceConfig, ctx: EntryContext,
     if contracts <= 0:
         return _skip(symbol, SKIP_BUDGET, ivr_status=ivr_status,
                      ivr_value=ivr_value, overflow=is_overflow)
+
+    # 8b. overnight-BP floor (Jack 2026-12-08). One more cap on the SAME contract count
+    #     size_contracts produced (it already sizes down by min(budget/risk, max_contracts)):
+    #     the largest count whose worst-case consumption keeps overnight BP >= floor after
+    #     this round's earlier placements; 0 -> SKIP bp_floor with the numbers.
+    floor_nums = None
+    if floor_on:
+        fit, floor_nums = bp_floor_fit(cfg, ctx, b.width, contracts)
+        if fit <= 0:
+            return EvalResult(
+                symbol=symbol, entered=False, skip_reason=SKIP_BP_FLOOR,
+                ivr_status=ivr_status, ivr_value=ivr_value, overflow=is_overflow,
+                detail=(f"overnight ${floor_nums['overnight_buying_power']:.2f}"
+                        f" - placed ${floor_nums['placed_this_round']:.2f}"
+                        f" - entry x1 ${floor_nums['consumption']:.2f}"
+                        f" = ${floor_nums['projected_remaining']:.2f}"
+                        f" < floor ${floor_nums['floor']:.2f}"),
+                bp_floor=floor_nums)
+        contracts = fit
     mr = max_risk_usd(b.width, b.credit_mid, contracts)
 
     # 9. reserve — deployment cap. deployable = deployment_basis * deployment_target_pct;
@@ -736,7 +823,10 @@ def evaluate_entry(symbol: str, cfg: MaceConfig, ctx: EntryContext,
                       credit_mid=b.credit_mid, contracts=contracts,
                       max_risk_usd=mr, ivr_status=ivr_status, ivr_value=ivr_value,
                       overflow=is_overflow,
-                      detail=f"{b.spec.strikes_label()} x{contracts} credit {b.credit_mid:.2f}")
+                      detail=f"{b.spec.strikes_label()} x{contracts} credit {b.credit_mid:.2f}"
+                      + (f" (bp_floor sized x{floor_nums['contracts_full']}->x{contracts})"
+                         if floor_nums and floor_nums["sized_down"] else ""),
+                      bp_floor=floor_nums)
 
 
 # ── overflow routing (T6 as ruled 2026-08-09) ────────────────────────────

@@ -84,3 +84,14 @@ def test_legacy_equity_fallback_unchanged():
 
 def test_normal_case_unchanged():
     assert _skip_reason(50_000.0, 924.22) != SKIP_NO_EQUITY_SNAPSHOT
+
+# -- 2026-12-08 overnight-BP entry floor ---------------------------------------------
+# These tests pin PRE-FLOOR entry behaviour; their contexts carry no overnight figure, so
+# the default-on floor would fail closed. Run them with the floor OFF (== today's code
+# path, proven equal to entry_bp_floor_enabled=False in tests/test_mace_bp_floor.py).
+import pytest as _pytest_bpfloor
+
+
+@_pytest_bpfloor.fixture(autouse=True)
+def _mace_bp_floor_off(monkeypatch):
+    monkeypatch.setattr("trading_corp.mace.strategy.bp_floor_enabled", lambda cfg: False)

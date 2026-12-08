@@ -676,3 +676,14 @@ def test_too_wide_condor_still_rejects_on_new_max():
     ch = _cv("GLD", 100.0, legs)                      # GLD width 3; grid forces 6
     b = st.build_condor("GLD", CFG.symbols["GLD"], ch, CFG, SESSION)
     assert b.skip_reason == SKIP_RISK_BAND
+
+# -- 2026-12-08 overnight-BP entry floor ---------------------------------------------
+# These tests pin PRE-FLOOR entry behaviour; their contexts carry no overnight figure, so
+# the default-on floor would fail closed. Run them with the floor OFF (== today's code
+# path, proven equal to entry_bp_floor_enabled=False in tests/test_mace_bp_floor.py).
+import pytest as _pytest_bpfloor
+
+
+@_pytest_bpfloor.fixture(autouse=True)
+def _mace_bp_floor_off(monkeypatch):
+    monkeypatch.setattr("trading_corp.mace.strategy.bp_floor_enabled", lambda cfg: False)

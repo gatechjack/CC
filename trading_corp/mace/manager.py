@@ -155,11 +155,39 @@ class MaceManager:
         entry_standdown=attempted-no-fill, ATTEMPT=decided-but-not-placed) instead
         of the pre-placement intent (the premature-"TAKEN" fix, 2026-08-25).
         Exactly one record per symbol per round."""
+        extra = {"bp_floor": r.bp_floor} if getattr(r, "bp_floor", None) is not None else {}
         self._audit("mace_entry_eval", symbol=r.symbol, entered=r.entered,
                     skip_reason=r.skip_reason, reason=reason,
                     ivr_status=r.ivr_status, ivr_value=r.ivr_value,
                     credit_mid=r.credit_mid, contracts=r.contracts,
-                    max_risk_usd=r.max_risk_usd, overflow=r.overflow, detail=r.detail)
+                    max_risk_usd=r.max_risk_usd, overflow=r.overflow, detail=r.detail,
+                    **extra)
+
+    async def _read_overnight_bp(self, where: str) -> Optional[dict]:
+        """Overnight (1x) buying power for the entry floor (2026-12-08). Only called when
+        cfg.sizing.entry_bp_floor_enabled. Reads the MACE port's
+        overnight_buying_power() (rh_broker: Robinhood margin_balances.overnight_buying_power
+        + overnight_ratio, the SAME fields brokers/robinhood.py turns into gross BP). Any
+        failure / a port without it -> None (the floor then skips: never room to trade)."""
+        fn = getattr(self.port, "overnight_buying_power", None)
+        out: Optional[dict] = None
+        if fn is not None:
+            try:
+                got = await fn()
+                if isinstance(got, dict):
+                    out = dict(got)
+                elif got is not None:
+                    out = {"overnight_buying_power": float(got), "overnight_ratio": None}
+            except Exception as exc:  # noqa: BLE001 — fail-closed, never raise into eval
+                self._audit("mace_overnight_bp_error", where=where, error=str(exc))
+                out = None
+        if out is not None:
+            v = out.get("overnight_buying_power")
+            out["overnight_buying_power"] = float(v) if v is not None else None
+        rec = {"where": where, "floor": float(self.cfg.sizing.entry_bp_floor_usd),
+               **(out or {"overnight_buying_power": None, "overnight_ratio": None})}
+        self._last_overnight_bp = rec
+        return out
 
     def _enabled_symbols(self) -> list[str]:
         return [s for s, c in self.cfg.symbols.items() if c.enabled]
@@ -304,6 +332,18 @@ class MaceManager:
         events = self._load_events()
         equity = self._load_equity()
         available_bp = self._load_available_bp()
+        # Overnight-BP floor (2026-12-08): ONE live read at eval start, flag-gated (flag off
+        # -> no call at all, today's behaviour). The per-placement recheck keeps this value
+        # and subtracts this round's placements (strategy.bp_placed_this_round).
+        overnight_bp = None
+        if st.bp_floor_enabled(self.cfg):
+            o = await self._read_overnight_bp("entry_eval")
+            overnight_bp = o.get("overnight_buying_power") if o else None
+            self._audit("mace_overnight_bp", where="entry_eval",
+                        overnight_buying_power=overnight_bp,
+                        overnight_ratio=(o or {}).get("overnight_ratio"),
+                        gross_buying_power=available_bp,
+                        floor=float(self.cfg.sizing.entry_bp_floor_usd))
 
         # IV snapshot corpus from day 1 (self-sufficiency) — never blocks eval.
         try:
@@ -319,7 +359,8 @@ class MaceManager:
             # recheck reloads rungs (via replace) but keeps this baseline, so the
             # available-BP reserve gate counts only rungs placed WITHIN THIS EVAL
             # (pre-existing risk is already netted from the available-BP snapshot).
-            eval_start_open_max_risk=st.sum_open_max_risk(rungs))
+            eval_start_open_max_risk=st.sum_open_max_risk(rungs),
+            overnight_buying_power=overnight_bp)
 
     async def evaluate_and_enter(self, session_date: date) -> EntryRoundResult:
         ctx = await self.build_entry_context(session_date)
@@ -1072,9 +1113,18 @@ class MaceManager:
             (sd.isoformat(), snap.equity, snap.cash, snap.market_value, avail_bp, ts))
         # Audit the basis figures so a box/live run reveals whether the deployment
         # cap actually ran on available BP (not a silent fall-back to equity).
+        # Overnight-BP floor (2026-12-08): carried on the snapshot AUDIT row (the
+        # mace_equity_snapshot table is unchanged -- no schema change). Flag off -> payload
+        # byte-identical to before.
+        extra = {}
+        if st.bp_floor_enabled(self.cfg):
+            o = await self._read_overnight_bp("snapshot")
+            extra = {"overnight_buying_power": (o or {}).get("overnight_buying_power"),
+                     "overnight_ratio": (o or {}).get("overnight_ratio"),
+                     "bp_floor": float(self.cfg.sizing.entry_bp_floor_usd)}
         self._audit("mace_equity_snapshot", snap_date=sd.isoformat(),
                     equity=snap.equity, available_buying_power=avail_bp,
-                    deployment_basis=self.cfg.sizing.deployment_basis)
+                    deployment_basis=self.cfg.sizing.deployment_basis, **extra)
         return snap
 
     # ── daily summary (15:50 slot) ───────────────────────────────────────
@@ -1095,11 +1145,19 @@ class MaceManager:
         breaker_states = [n for n, hit in (
             ("day_loss", breakers.day_loss_hit), ("week_loss", breakers.week_loss_hit),
             ("hwm_soft", breakers.hwm_soft_hit), ("hwm_hard", breakers.hwm_hard_hit)) if hit]
+        # Overnight-BP floor (2026-12-08): the summary carries the latest overnight figure
+        # (this session's entry-eval read, else the snapshot read) + the floor. Flag off ->
+        # kwargs/payload byte-identical to before.
+        bp_kw: dict = {}
+        if st.bp_floor_enabled(self.cfg):
+            last = getattr(self, "_last_overnight_bp", None) or {}
+            bp_kw = {"overnight_buying_power": last.get("overnight_buying_power"),
+                     "bp_floor": float(self.cfg.sizing.entry_bp_floor_usd)}
         self.notifier.daily_summary(
             session_date=sd.isoformat(), equity=equity, hwm=hwm, open_rungs=open_lines,
-            day_pnl=day_pnl, breaker_states=breaker_states, next_blackouts=[])
+            day_pnl=day_pnl, breaker_states=breaker_states, next_blackouts=[], **bp_kw)
         self._audit("mace_daily_summary", session_date=sd.isoformat(), equity=equity,
-                    open=len(open_rungs), day_pnl=day_pnl, breakers=breaker_states)
+                    open=len(open_rungs), day_pnl=day_pnl, breakers=breaker_states, **bp_kw)
         return breakers
 
     # ── weekly calendar refresh (Sun slot) — idempotent re-seed ──────────

@@ -64,6 +64,16 @@ class SizingConfig:
     # SizingConfig construction in tests) is byte-compatible; the shipped
     # config/mace.yaml sets it explicitly.
     deployment_basis: str = "equity"
+    # Overnight buying-power FLOOR for entries (Jack's ruling 2026-12-08). CODE DEFAULTS ONLY --
+    # never read from mace.yaml, so config_hash (sha256 of the yaml bytes) is preserved. When
+    # enabled, an entry is allowed only if
+    #   overnight_bp_now - consumed_by_entries_placed_this_round - this_entry_consumption >= floor
+    # where consumption = max_risk_usd at the LOWEST credit the entry ladder may accept
+    # (credit_floor_pct_of_width x width; a fill can never be below it). Missing / zero overnight
+    # BP -> today's no-basis skip (no_equity_snapshot), never room to trade. Entries only: no
+    # close path reads these. False reproduces the pre-floor behaviour exactly.
+    entry_bp_floor_enabled: bool = True
+    entry_bp_floor_usd: float = 500.0
 
 
 @dataclass(frozen=True)
