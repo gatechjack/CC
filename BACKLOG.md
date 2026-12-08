@@ -17,22 +17,25 @@ Ref: runbooks/deploy_log.md 2026-12-08 21:07 UTC entry. Live proof pending: firs
 
 ---
 
-## MACE — automatic one-contract-at-a-time closes need a partial-close model  *(OPEN — 2026-12-08)*
+## MACE — automatic one-contract-at-a-time closes need a partial-close model  *(OPEN — DEFERRED by Jack 2026-12-08)*
 
 **Problem.** When Robinhood refuses a multi-contract close for overnight buying power (12-08 SPY 676 x2 case), the
 only working path today is Jack closing ONE contract at a time by hand; the engine now stops and alerts
 (`mace_exit_refused_buying_power`) but cannot do it itself. Doing so needs a partial-close model: a rung with
 `contracts` reduced after a partial exit, blended exit price, P&L booked per tranche, reconcile against RH positions,
-and stop/PT levels for the remainder. **Priority:** design first; not built. No automatic partial closing until ruled.
+and stop/PT levels for the remainder.
+**Ruling (Jack, 2026-12-08): DEFERRED.** If a close is refused for buying power, the urgent alert stands and Jack
+resolves it by hand. He will reconsider the automatic version if that alert fires often -- count
+`mace_exit_refused_buying_power` rows to decide. Not built.
 
 ---
 
-## MACE — buying-power reserve for exits  *(OPEN — Jack to rule, 2026-12-08)*
+## MACE — buying-power reserve for exits  *(✅ DONE 2026-12-08 — Jack ruled; deployed)*
 
-**Question.** Entries size against 0.95 x GROSS buying power (2026-11-20 ruling) while RH enforces OVERNIGHT (1x) at
-submission, and a close of an iron condor can itself need overnight BP. Should entries hold back a reserve so every
-open rung can always be closed in one order? Options: (a) leave as is (alert + manual one-at-a-time, as deployed
-12-08); (b) reserve = max single-rung close requirement; (c) size entries on overnight BP. **Owner:** Jack to rule.
+**Ruling (Jack, 2026-12-08).** MACE keeps a floor of **$500 of real (1x overnight) buying power**; entries may not
+take overnight BP below it. The gross sizing basis (2026-08-26) is otherwise unchanged. Deployed 2026-12-08 22:22Z
+(PID 133244): `SizingConfig.entry_bp_floor_enabled` (True) / `entry_bp_floor_usd` (500.0), code defaults,
+config_hash 158ea99b2a97 unchanged; skip reason `bp_floor`. Ref: runbooks/deploy_log.md 2026-12-08 22:22 UTC entry.
 
 ---
 

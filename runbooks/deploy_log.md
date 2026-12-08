@@ -116,6 +116,90 @@ when prod observation warrants a tuning loop.
 
 ---
 
+## 2026-12-08 22:22 UTC — MACE: $500 overnight buying-power FLOOR for entries DEPLOYED (agent-driven, autonomous under Jack's 12-08 ruling + brief; after-close window; all-division restart)
+
+**Commits:** `d55ed295` (code + tests) + this ledger on branch `mace-bpfloor-2026-12-08` (BASE `b30ec8a5` =
+origin/prod-live, unmoved at fetch 22:21Z). **config_hash `158ea99b2a97` UNCHANGED** (flags are code defaults in
+`SizingConfig`; `config/mace.yaml` untouched; no schema change).
+
+**Jack's ruling (2026-12-08).** MACE keeps a floor of $500 of real (1x overnight) buying power; entries may not take
+overnight BP below it. Automatic one-contract-at-a-time closing is DEFERRED (the 12-08 BP-refusal alert stands; Jack
+resolves by hand; reconsider if it fires often). The gross sizing basis (2026-08-26) is otherwise unchanged.
+
+**Why.** RH holds each condor's FULL WIDTH as collateral: tonight 12 open rungs = $5,600 vs cash $6,475.68 ->
+unleveraged $875.68 (connector, exact). The reserve gate allows 0.95 x gross (= overnight / overnight_ratio), so
+entries ran the account down to RH's refusal point with no room left to pay for exits (12-07: gross $328.22, overnight
+$164.11; XLE + GDX sent and refused; 12-08 a 2-lot close refused for BP).
+
+**The rule.** Entry allowed only if `overnight_now − booked max risk placed earlier this round − this entry's
+consumption ≥ 500` (integer cents; exactly at the floor allowed, 1 cent below not). Consumption =
+`max_risk_usd(width, credit_floor_pct_of_width × width, n)` = the max risk at the LOWEST credit the entry ladder can
+accept (run_entry stands down below `_floor_for`, execution.py:891), so the floor holds whatever the fill.
+Sizing: one more cap on the count `size_contracts` already produced (min(budget/risk, max_contracts)) -> sizes DOWN
+to the largest count that keeps the floor; 0 -> skip `bp_floor` (audit `mace_entry_eval.bp_floor` = overnight, floor,
+placed_this_round, consumption, projected_remaining, contracts_full/allowed). Overnight missing/≤0 -> the existing
+no-basis skip `no_equity_snapshot` (never room to trade). Entries only (test_no_close_path_references_the_floor).
+
+**Overnight BP derivation.** brokers/robinhood.py:643-647 computes the gross figure MACE receives as
+`margin_balances.overnight_buying_power / margin_balances.overnight_ratio` but passes only the quotient. The MACE
+adapter (`mace/rh_broker.py` `overnight_buying_power()`, MACE-only file) reads the same two fields from the same
+account profile (plain read on the loaded session, same pattern as `open_orders`). Read once per entry eval
+(audit `mace_overnight_bp`, incl. gross for cross-check), and on the snapshot (audit row) for the daily summary.
+**Live confirmation (boot snapshot 22:23:10Z):** overnight_buying_power **910.8097**, overnight_ratio **0.5** ->
+910.8097 / 0.5 = **1821.6194** == engine gross == connector `buying_power` 1821.6194 (exact). Connector
+`unleveraged_buying_power` **875.68** = cash 6,475.68 − collateral 5,600 (exact); RH's overnight field is $35.13
+higher than that (same $35.13 gap this morning: 660.91 vs 625.78) -- cause UNVERIFIED; the floor uses RH's own
+overnight figure, the one its order check names.
+
+**Consumption evidence (DB + connector).** 13/13 entries 11-20..12-02: booked `max_risk_usd` == (width −
+fill credit) × 100 × c, and connector `processed_premium` == credit_actual × 100 × c on 6 orders checked (IWM 11-20
+202, SPY 11-24 224, SPY 11-30 173, IWM 11-30 184, XLE 12-02 154, GDX 12-02 130). Daily overnight deltas (gross/2)
+reconcile to booked max risk: 11-24 −580.05 vs 581; 11-27 entries 550.46 vs 551 (net of 896 closes released);
+12-01 478.10 vs 478 (net of 254 released); 12-02 −615.90 vs 616; 11-30 −724.44 vs 743 (−18.56, unexplained,
+consumption LOWER than max risk). The eval-time mid-based max risk was $1.00–8.50 LOW on all 13 (fills below mid) ->
+hence the ladder-floor pricing above.
+
+**Files (MACE-only):** `trading_corp/mace/config.py` (742304e3 → **3bae560f**), `domain.py` (4e7ac97a → **58ddfe58**,
+SKIP_BP_FLOOR + EvalResult.bp_floor), `strategy.py` (239b6064 → **2a74979f**, EntryContext.overnight_buying_power,
+bp_floor_fit, filter 0b + 8b), `manager.py` (ffe975db → **d00d6b64**, eval read + snapshot/summary fields),
+`notify.py` (95abf231 → **293aabdb**, summary line), `rh_broker.py` (19a083f5 → **685853a7**, adapter read). Tests:
+new `tests/test_mace_bp_floor.py` (33); 8 pre-floor suites get a module fixture running them with the floor off.
+No edit to brokers/robinhood.py, main.py, agents/data_exec.py, persistence/db.py.
+
+**Tests.** Full MACE suite **568 passed / 5 pre-existing-stale failed** (same 5: test_shipped_config_loads,
+test_manage_loop_fires_in_window, test_size_floor_and_cap, test_clean_entry, test_capacity_skip). py_compile OK.
+
+**Pre-flight (RO 22:21Z, all passed).** Market closed; 0 non-terminal MACE rungs; 0 order/fill audits in any
+division in 5 min (re-checked 22:22:04Z); bitunix/PM journal order lines 0 in 5 min; no unit activating; box md5 ==
+BASE ×6; PID 131381 (21:08:10Z) 200/200, config_hash 158ea99b2a97; census 3/65/12; entry_halt false; snapshot gross
+1821.6194; open collateral 5,600 / max risk 3,771; RH auth failures since boot 0. Pre-existing, not MACE:
+`position_state_divergence_detected` (bitunix_sfp) every minute since at least 12-07.
+
+**Graft → restart → boot-verify.** Tarball via `git archive d55ed295`, staged == target ×6, drift gate == base,
+backup `/home/azureuser/mace_bpfloor_graft_backup_20261208T222159Z` (+ md5s.txt), CR-stripped apply, post-verify
+== target, py_compile OK. One restart via restart_tc.ps1 ~22:22Z. Boot-verify GREEN: PID 131381 → **133244**, start
+**22:22:28Z**; wired `execution_mode=live, config_hash=158ea99b2a97`; md5 == TARGET ×6; healthz/`/mace` 200 at
+t+57s (000 at t+45s while binding); 5/5 MACE schedulers; 0 tracebacks; six divisions by new-PID line (MACE wired,
+PEAD wired, robinhood_pmcc broker, pm_live_driver cycle, bitunix_sfp mode gate, bitunix_futures broker); census
+3/65/12 + entry_halt identical; RH logged in, 0 auth failures; live flags `floor True 500.0`, close-id flags
+True/True/True/1800, skip `bp_floor`. Boot re-ran snapshot + daily summary (existing boot behaviour): both carry
+overnight 910.8097 + floor 500.0. No entry round ran.
+
+**Tomorrow's round (tonight's state; changes with the 15:40 snapshot and any closes).** Overnight 910.81 → room
+$410.81 above the floor. First entry: w3 (SPY/IWM) x1 ($210), w2 (XLE/GDX) x2 ($280), w1 (FXI/IBIT) x2 ($140). Total
+worst-case consumption across the round ≤ $410.81 (e.g. SPY x1 leaves 200.81 → one more w2 x1).
+
+**prod-live:** `b30ec8a5` → (this entry's commit) — plain fast-forward, MACE files == box (md5 == TARGET).
+
+**Rollback:** `powershell -ep bypass -f "C:\Users\AA Incorporado\cc\mr_bpfloor_rollback.ps1"
+/home/azureuser/mace_bpfloor_graft_backup_20261208T222159Z` (restores all 6 to BASE, py_compiles, one restart).
+Or flag off: `entry_bp_floor_enabled=False` in config.py (code graft + restart).
+
+**Watch (session-only timers):** Wed 12-09 09:42 ET (unchanged) and 15:52 ET (adds: overnight BP + floor at the
+snapshot; per symbol entered / sized down / skipped bp_floor with numbers; no entry sent and refused for BP).
+
+---
+
 ## 2026-12-08 21:07 UTC — MACE: unique close-order ids per round + buying-power close-refusal handling + 30-min winner back-off DEPLOYED (agent-driven, autonomous under Jack's 12-08 brief; after-close window; all-division restart)
 
 **Commits:** `a8093128` (code + tests) + this ledger on branch `mace-refid-bp-2026-12-08` (BASE `c5ebab33` =
