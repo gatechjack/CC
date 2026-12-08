@@ -8,6 +8,34 @@ Active session work lives in chat — not duplicated here.
 
 ---
 
+## MACE — close-order ref_id reuse (12-04/12-07 409 "empty response")  *(✅ DONE 2026-12-08 — deployed)*
+
+**Done.** Ids are now `{rung_id}-x{round}.{k}` with a persisted per-rung round counter; per-attempt
+`mace_exit_attempt` audit; buying-power close refusals stop the round + one urgent alert per rung per session; 30-min
+back-off between unfilled winner rounds. Deployed 2026-12-08 21:07Z (PID 131381, config_hash 158ea99b2a97 unchanged).
+Ref: runbooks/deploy_log.md 2026-12-08 21:07 UTC entry. Live proof pending: first real close round on Wed 12-09+.
+
+---
+
+## MACE — automatic one-contract-at-a-time closes need a partial-close model  *(OPEN — 2026-12-08)*
+
+**Problem.** When Robinhood refuses a multi-contract close for overnight buying power (12-08 SPY 676 x2 case), the
+only working path today is Jack closing ONE contract at a time by hand; the engine now stops and alerts
+(`mace_exit_refused_buying_power`) but cannot do it itself. Doing so needs a partial-close model: a rung with
+`contracts` reduced after a partial exit, blended exit price, P&L booked per tranche, reconcile against RH positions,
+and stop/PT levels for the remainder. **Priority:** design first; not built. No automatic partial closing until ruled.
+
+---
+
+## MACE — buying-power reserve for exits  *(OPEN — Jack to rule, 2026-12-08)*
+
+**Question.** Entries size against 0.95 x GROSS buying power (2026-11-20 ruling) while RH enforces OVERNIGHT (1x) at
+submission, and a close of an iron condor can itself need overnight BP. Should entries hold back a reserve so every
+open rung can always be closed in one order? Options: (a) leave as is (alert + manual one-at-a-time, as deployed
+12-08); (b) reserve = max single-rung close requirement; (c) size entries on overnight BP. **Owner:** Jack to rule.
+
+---
+
 ## MACE — holiday + early-close awareness  *(✅ DONE 2026-11-24 — deployed; pending Thu/Fri live proof)*
 
 **Done.** `management.session_close_aware` (code-default True; config_hash 158ea99b2a97 preserved) deployed

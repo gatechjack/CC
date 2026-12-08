@@ -116,6 +116,81 @@ when prod observation warrants a tuning loop.
 
 ---
 
+## 2026-12-08 21:07 UTC — MACE: unique close-order ids per round + buying-power close-refusal handling + 30-min winner back-off DEPLOYED (agent-driven, autonomous under Jack's 12-08 brief; after-close window; all-division restart)
+
+**Commits:** `a8093128` (code + tests) + this ledger on branch `mace-refid-bp-2026-12-08` (BASE `c5ebab33` =
+origin/prod-live, unmoved at fetch 21:01Z). **config_hash `158ea99b2a97` UNCHANGED** (all four flags are code
+defaults in `config.py`; `config/mace.yaml` untouched; no schema migration).
+
+**What + why.** 12-04/12-07: a deferred PT close re-sent the SAME client ref_ids (`{rung_id}-x1..x5`) on a later
+round; Robinhood treats a reused ref_id as a duplicate and answers a bare `409` → mapped to "empty response" →
+`mace_exit_rejected` and no close. 12-08 Part 4: a multi-contract close can also be refused for overnight buying power
+("You do not have enough overnight buying power to place this order."), which the engine treated as a generic refusal.
+
+**The change (each behind its own flag, default on; all off == pre-deploy behaviour, proven by test):**
+1. `execution.exit_round_ids` — per-rung round counter `extra_json.exit_round`, persisted BEFORE the round's first
+   order (`RungStore.next_exit_round`); ids are `{rung_id}-x{round}.{k}`. A retried attempt reuses its id; every new
+   round gets fresh ids. New ids contain a dot, legacy ids are digits-only after `-x` → disjoint by construction
+   (`test_exit_combo_id_never_equals_a_legacy_id`, 9,980 ids). The `{rung_id}-x` sweep prefix still matches.
+   Per-attempt `mace_exit_attempt` audit row (round, attempt, ref_id, price, quantity, outcome incl.
+   accepted-then-cancelled). Longest id for any open rung ≈ 50 chars (XLE 60/57.5/67.5/70 + `-x99.5`).
+2. `execution.exit_bp_refusal_stop` — a close refused for buying power stops that round's ladder, audits
+   `mace_exit_refused_buying_power` (rung, qty, price, ref_id, RH text verbatim), sends ONE urgent breaker per rung per
+   ET session (marker `extra_json.bp_refusal_alerted` survives restarts) telling Jack to close ONE CONTRACT AT A TIME.
+   Winners stay OPEN (deferred + back-off); committed closes (stop/exdiv/gap/time-floor/21-DTE force) stay CLOSING and
+   are re-driven by `_drive_closing` (cap 8 → parked + URGENT) — never marked closed, never silently deferred.
+   Other refusals unchanged. No automatic one-contract closing.
+3. `execution.exit_winner_backoff` (+ `exit_winner_backoff_sec` 1800) — nothing spaced out repeated winner rounds
+   (manager.py:967-977 defers and retries every tick; closeability gate manager.py:611-660 and re-drive cap
+   manager.py:769-826 don't cover winners). After an unfilled PT/time-winner round, no new round on that rung for
+   30 min (`extra_json.exit_backoff_until`, audit `mace_exit_backoff`). Stops and the forced time-floor exit are never
+   backed off (committed path).
+
+**Not changed (evidence):** `-pt` ids share the fixed-id flaw but are unreachable in prod (`resting_pt` defaults False,
+execution.py:576/588, no caller passes True; live DB 0 `pt_order_id`, 0 `mace_pt_placed`). Entry `-aN` ids: same-day
+collision reachable only on an engine restart between 15:45 and 15:58 ET (`fired` set resets, loops.py:103/131/151);
+effect is a refused entry, not a double placement (INSERT OR IGNORE, execution.py:235-249).
+
+**Files (MACE-only):** `trading_corp/mace/execution.py` (bfe0cc2d → **f8b30868**), `trading_corp/mace/config.py`
+(0c0a7330 → **742304e3**); tests `tests/test_mace_close_ids_bp.py` (new, 18) + `tests/test_mace_execution.py:519`
+(expects `-x1.1`). No shared file touched.
+
+**Tests.** Full MACE suite **535 passed / 5 pre-existing-stale failed** (base c5ebab33: 517 / same 5:
+test_shipped_config_loads, test_manage_loop_fires_in_window, test_size_floor_and_cap, test_clean_entry,
+test_capacity_skip). py_compile OK.
+
+**Pre-flight (RO, 21:01Z, all passed).** Market closed (16:01 ET); no non-terminal MACE rung, no rung carrying an
+exit order id; 0 order/fill audits in any division in the prior 5 min (re-checked 21:07:43Z, still 0); no unit
+activating; box md5 == BASE; PID 88510 (start 2026-12-03 21:08:20Z) active, healthz/`/mace` 200 LIVE; census
+**3/65/12** (= 3/64/13 after Part 3 + IWM 12-31 252/249/287/290 PT close 15:21:06Z debit 0.50 +$43.00, audit 2777227);
+15:45 entry round: FXI 2027-01-22 x2 `mace_entry_standdown exhausted` (no rung), others skipped (blackout / no_wing /
+credit_floor); entry_halt false; 0 RH auth-failure lines (the one regex hit was a `,401` millisecond stamp); since
+14:48:34Z 0 `mace_exit_rejected`, 0 parked/exhausted, 0 409/stall lines; none of the 12 open rungs has EVER sent a
+close id (0 `mace_exit_start` each) → no legacy-id reuse possible on them.
+
+**Graft → restart → boot-verify.** Tarball via `git archive a8093128`, staged md5 == target, drift-gate box == base,
+backup `/home/azureuser/mace_refid_graft_backup_20261208T210734Z` (+ md5s.txt), CR-stripped apply, post-verify ==
+target, py_compile OK. One restart via `restart_tc.ps1` at ~21:08Z. Boot-verify GREEN: NEW PID **131381**, start
+**2026-12-08 21:08:10 UTC**; wired line `Robinhood MACE wired (execution_mode=live, config_hash=158ea99b2a97 ...)`
+21:08:51Z; md5 == TARGET; healthz/`/mace` 200 (t+60s; 000 at t+46s while web bound); 5/5 MACE schedulers online
+incl. watchdog; **0 tracebacks** in the new PID; six divisions by new-PID line — MACE wired, `Robinhood PEAD wired` +
+PEAD scan scheduler, `robinhood_pmcc` broker + pmcc approval reconcile loop, `pm_live_driver` cycle + shard-snapshot,
+`bitunix_sfp mode gate`, `bitunix_futures` broker; census 3/65/12 and entry_halt identical to baseline; open rungs'
+extra_json unchanged (empty, as before; no DB write); RH logged in, 4 accounts, 0 auth failures; live-code proof
+`exit_combo_id('R',2,3) = R-x3.2`, flag defaults True/True/True/1800, yaml sha12 158ea99b2a97. Pre-existing, not
+this deploy: `pm_attestation ... attestation expired` ERRORs (18 earlier today on the old PID).
+
+**prod-live:** `c5ebab33` → (this entry's commit) — plain fast-forward, MACE files == box (md5 == TARGET).
+
+**Rollback (if ever needed):** `powershell -ep bypass -f "C:\Users\AA Incorporado\cc\mr_refid_rollback.ps1"
+/home/azureuser/mace_refid_graft_backup_20261208T210734Z` (restores both files to BASE, py_compiles, one restart via
+restart_tc.ps1). Or flags off in `config.py` (code change + graft). Base md5s: execution `bfe0cc2d` / config `0c0a7330`.
+
+**Watch (session-only timers):** Wed 12-09 09:42 ET (first tick: every rung priced, session state, 0 tracebacks);
+Wed 12-09 15:52 ET (every close attempt with ref_id + outcome, any BP refusal, tick durations, entries, booked == fill).
+
+---
+
 ## 2026-11-24 00:43 UTC — MACE: holiday + early-close awareness (session_close_aware, Option 2) DEPLOYED + VERIFIED LIVE (agent-driven, autonomous under explicit Board authorization; after-close window; all-division restart)
 
 **Commits:** `9fc27f4e` (code) + this ledger on branch `mace-hours-2026-11-23` (BASE `cf035381` = origin/prod-live;
